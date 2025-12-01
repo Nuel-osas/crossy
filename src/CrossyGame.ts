@@ -212,29 +212,29 @@ export class CrossyGameMap extends GameMap {
     this.heroWidth = heroWidth;
 
     // Assign mesh to corresponding array
-    // and add mesh to scene
+    // and add mesh to scene - SIMPLIFIED: only grass and roads
     for (let i = 0; i < maxRows; i++) {
       this.grasses.items[i] = new Rows.Grass(this.heroWidth);
-      this.water.items[i] = new Rows.Water(this.heroWidth, onCollide);
+      // this.water.items[i] = new Rows.Water(this.heroWidth, onCollide);
       this.roads.items[i] = new Rows.Road(this.heroWidth, onCollide);
-      this.railRoads.items[i] = new Rows.RailRoad(this.heroWidth, onCollide);
+      // this.railRoads.items[i] = new Rows.RailRoad(this.heroWidth, onCollide);
       scene.world.add(this.grasses.items[i]);
-      scene.world.add(this.water.items[i]);
+      // scene.world.add(this.water.items[i]);
       scene.world.add(this.roads.items[i]);
-      scene.world.add(this.railRoads.items[i]);
+      // scene.world.add(this.railRoads.items[i]);
     }
   }
 
   tick(dt, hero) {
-    for (const railRoad of this.railRoads.items) {
-      railRoad.update(dt, hero);
-    }
+    // for (const railRoad of this.railRoads.items) {
+    //   railRoad.update(dt, hero);
+    // }
     for (const road of this.roads.items) {
       road.update(dt, hero);
     }
-    for (const water of this.water.items) {
-      water.update(dt, hero);
-    }
+    // for (const water of this.water.items) {
+    //   water.update(dt, hero);
+    // }
   }
 
   // Scene generators
@@ -245,17 +245,18 @@ export class CrossyGameMap extends GameMap {
     if (this.roads.count === maxRows) {
       this.roads.count = 0;
     }
-    if (this.water.count === maxRows) {
-      this.water.count = 0;
-    }
-    if (this.railRoads.count === maxRows) {
-      this.railRoads.count = 0;
-    }
+    // if (this.water.count === maxRows) {
+    //   this.water.count = 0;
+    // }
+    // if (this.railRoads.count === maxRows) {
+    //   this.railRoads.count = 0;
+    // }
     if (this.rowCount < 10) {
       rowKind = "grass";
     }
 
-    const ROW_TYPES = ["grass", "roadtype", "water"];
+    // SIMPLIFIED: Only grass and road (no trains or water)
+    const ROW_TYPES = ["grass", "road"];
     if (rowKind == null) {
       rowKind = ROW_TYPES[Math.floor(Math.random() * ROW_TYPES.length)];
     }
@@ -272,40 +273,23 @@ export class CrossyGameMap extends GameMap {
         });
         this.grasses.count++;
         break;
+      case "road":
       case "roadtype":
-        if (((Math.random() * 4) | 0) === 0) {
-          this.railRoads.items[this.railRoads.count].position.z = this.rowCount;
-          this.railRoads.items[this.railRoads.count].active = true;
-          this.setRow(this.rowCount, {
-            type: "railRoad",
-            entity: this.railRoads.items[this.railRoads.count],
-          });
-          this.railRoads.count++;
-        } else {
-          this.roads.items[this.roads.count].position.z = this.rowCount;
+        // Always use roads, no trains
+        this.roads.items[this.roads.count].position.z = this.rowCount;
 
-          const previousRowType = (this.getRow(this.rowCount - 1) || {}).type;
-          this.roads.items[this.roads.count].isFirstLane(
-            previousRowType !== "road"
-          );
-          this.roads.items[this.roads.count].active = true;
-          this.setRow(this.rowCount, {
-            type: "road",
-            entity: this.roads.items[this.roads.count],
-          });
-          this.roads.count++;
-        }
-        break;
-      case "water":
-        this.water.items[this.water.count].position.z = this.rowCount;
-        this.water.items[this.water.count].active = true;
-        this.water.items[this.water.count].generate();
+        const previousRowType = (this.getRow(this.rowCount - 1) || {}).type;
+        this.roads.items[this.roads.count].isFirstLane(
+          previousRowType !== "road"
+        );
+        this.roads.items[this.roads.count].active = true;
         this.setRow(this.rowCount, {
-          type: "water",
-          entity: this.water.items[this.water.count],
+          type: "road",
+          entity: this.roads.items[this.roads.count],
         });
-        this.water.count++;
+        this.roads.count++;
         break;
+      // Removed water and railroad cases
     }
 
     this.rowCount++;
@@ -313,9 +297,9 @@ export class CrossyGameMap extends GameMap {
 
   reset() {
     this.grasses.count = 0;
-    this.water.count = 0;
+    // this.water.count = 0;
     this.roads.count = 0;
-    this.railRoads.count = 0;
+    // this.railRoads.count = 0;
 
     this.rowCount = 0;
     super.reset();
@@ -326,12 +310,12 @@ export class CrossyGameMap extends GameMap {
     for (let i = 0; i < maxRows; i++) {
       this.grasses.items[i].position.z = MAP_OFFSET;
 
-      this.water.items[i].position.z = MAP_OFFSET;
-      this.water.items[i].active = false;
+      // this.water.items[i].position.z = MAP_OFFSET;
+      // this.water.items[i].active = false;
       this.roads.items[i].position.z = MAP_OFFSET;
       this.roads.items[i].active = false;
-      this.railRoads.items[i].position.z = MAP_OFFSET;
-      this.railRoads.items[i].active = false;
+      // this.railRoads.items[i].position.z = MAP_OFFSET;
+      // this.railRoads.items[i].active = false;
     }
 
     this.grasses.items[this.grasses.count].position.z = this.rowCount;
