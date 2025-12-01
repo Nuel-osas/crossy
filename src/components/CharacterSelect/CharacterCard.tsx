@@ -117,8 +117,7 @@ export default class CharacterCard extends Component {
     if (this.state.setup) {
       return (
         <View
-          pointerEvents={"none"}
-          style={StyleSheet.flatten([styles.container, this.props.style])}
+          style={StyleSheet.flatten([styles.container, this.props.style, { pointerEvents: "none" }])}
         >
           <View style={{ flex: 1 }}>
             <GLView

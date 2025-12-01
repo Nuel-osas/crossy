@@ -102,6 +102,7 @@ function Screen(props) {
         <Animated.Image
           source={require("../../assets/images/title.png")}
           style={[styles.title, animatedTitleStyle]}
+          resizeMode="contain"
         />
 
         <View
@@ -145,7 +146,6 @@ const styles = StyleSheet.create({
     // fontSize: 48,
     // backgroundColor: 'transparent',
     // textAlign: 'center',
-    resizeMode: "contain",
     maxWidth: 600,
     width: "80%",
     height: 300,
@@ -159,10 +159,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     backgroundColor: "transparent",
     textAlign: "right",
-    shadowColor: "black",
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
+    boxShadow: "0px 0px 0px black",
   },
   paragraph: {
     margin: 24,

@@ -175,7 +175,7 @@ class Game extends Component {
 
     return (
       <GestureView
-        pointerEvents={DEBUG_CAMERA_CONTROLS ? "none" : undefined}
+        style={{ pointerEvents: DEBUG_CAMERA_CONTROLS ? "none" : undefined }}
         onStartGesture={this.engine.beginMoveWithDirection}
         onSwipe={this.onSwipe}
       >
@@ -235,10 +235,9 @@ class Game extends Component {
 
     return (
       <View
-        pointerEvents="box-none"
         style={[
           StyleSheet.absoluteFill,
-          { flex: 1, backgroundColor: "#87C6FF" },
+          { flex: 1, backgroundColor: "#87C6FF", pointerEvents: "box-none" },
           Platform.select({
             web: { position: "fixed" },
             default: { position: "absolute" },

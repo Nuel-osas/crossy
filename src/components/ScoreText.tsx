@@ -28,10 +28,9 @@ export default function Score({ gameOver, score, ...props }) {
 
   return (
     <View
-      pointerEvents="none"
       style={[
         styles.container,
-        { top: Math.max(top, 16), left: Math.max(left, 8) },
+        { top: Math.max(top, 16), left: Math.max(left, 8), pointerEvents: "none" },
       ]}
     >
       <Text style={[styles.score, textShadow]}>{score}</Text>
