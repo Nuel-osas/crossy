@@ -7,13 +7,16 @@ import GameProvider from "../context/GameProvider";
 import AudioManager from "@/AudioManager";
 import { useResolvedValue } from "@/hooks/useResolvedValue";
 import ModelLoader from "@/ModelLoader";
+import { SuiProviders } from "../providers/SuiProviders";
 
 export default function App() {
   return (
     <AssetLoading>
-      <GameProvider>
-        <Slot />
-      </GameProvider>
+      <SuiProviders>
+        <GameProvider>
+          <Slot />
+        </GameProvider>
+      </SuiProviders>
     </AssetLoading>
   );
 }
