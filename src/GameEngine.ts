@@ -22,7 +22,6 @@ import {
 const initialState = {
   id: Characters.bacon.id,
   name: Characters.bacon.name,
-  index: Characters.bacon.index,
 };
 
 const normalizeAngle = (angle) => {
@@ -30,6 +29,27 @@ const normalizeAngle = (angle) => {
 };
 
 export default class Engine {
+  // Core game objects
+  scene: any;
+  camera: any;
+  renderer: any;
+  gameMap: any;
+  _hero: any;
+  raf: any;
+  camCount: number;
+  gameState: any;
+
+  // Processing flags
+  _isProcessingMove: boolean = false;
+
+  // Callbacks
+  onUpdateScore: (score: number) => void;
+  onGameInit: () => void;
+  _isGameStateEnded: () => boolean;
+  onGameReady: () => void;
+  onGameEnded: () => void;
+  onMoveMade: (position: { x: number; y: number; z: number }) => Promise<{ success: boolean; digest: string }>;
+
   updateScale = () => {
     const { width, height, scale } = Dimensions.get("window");
     if (this.camera) {
@@ -41,7 +61,7 @@ export default class Engine {
   };
 
   setupGame = (character) => {
-    this.scene = new CrossyScene({});
+    this.scene = new CrossyScene({ gl: null });
 
     this.camera = new CrossyCamera();
 
@@ -73,7 +93,7 @@ export default class Engine {
     return !this._hero.isAlive || this._isGameStateEnded();
   }
 
-  onCollide = async (obstacle = {}, type = "feathers", collision) => {
+  onCollide = async (obstacle: any = {}, type = "feathers", collision?: string) => {
     if (this.isGameEnded()) {
       return;
     }
@@ -86,7 +106,7 @@ export default class Engine {
       await AudioManager.playAsync(AudioManager.sounds.train.die[`0`]);
       AudioManager.playDeathSound();
     }
-    this.scene.useParticle(this._hero, type, obstacle.speed);
+    this.scene.useParticle(this._hero, type, obstacle.speed || 0);
     this.scene.rumble();
     this.gameOver();
   };
@@ -195,10 +215,18 @@ export default class Engine {
     this.onUpdateScore(position);
   };
 
-  moveWithDirection = (direction) => {
+  moveWithDirection = async (direction) => {
     if (this.isGameEnded()) {
       return;
     }
+
+    // Prevent multiple simultaneous moves
+    if (this._hero.moving || this._isProcessingMove) {
+      console.log('⏳ Move already in progress, ignoring input');
+      return;
+    }
+
+    this._isProcessingMove = true;
 
     const { SWIPE_UP, SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT } = swipeDirections;
 
@@ -227,7 +255,6 @@ export default class Engine {
             y: this._hero.initialPosition.y,
             z: this._hero.initialPosition.z,
           };
-          this._hero.moving = true;
         }
         break;
       case SWIPE_RIGHT:
@@ -247,7 +274,6 @@ export default class Engine {
             y: this._hero.initialPosition.y,
             z: this._hero.initialPosition.z,
           };
-          this._hero.moving = true;
         }
         break;
       case SWIPE_UP:
@@ -289,8 +315,6 @@ export default class Engine {
               }
             }
           }
-
-          this._hero.moving = true;
         }
         break;
       case SWIPE_DOWN:
@@ -327,7 +351,6 @@ export default class Engine {
               }
             }
           }
-          this._hero.moving = true;
         }
         break;
     }
@@ -340,7 +363,8 @@ export default class Engine {
         y: this._hero.initialPosition.y,
         z: this._hero.initialPosition.z,
       };
-      this._hero.moving = false;
+      this._isProcessingMove = false;
+      return;
     }
 
     const targetRow =
@@ -359,12 +383,50 @@ export default class Engine {
       }
     }
 
-    AudioManager.playMoveSound();
-
     this._hero.targetPosition.y = finalY;
 
+    // ⛓️ BLOCKCHAIN GATE: Wait for transaction confirmation BEFORE allowing movement
+    if (this.onMoveMade) {
+      console.log('⛓️ Recording move on blockchain BEFORE movement...', {
+        x: this._hero.targetPosition.x,
+        y: this._hero.targetPosition.y,
+        z: this._hero.targetPosition.z,
+      });
+
+      try {
+        const result = await this.onMoveMade({
+          x: this._hero.targetPosition.x,
+          y: this._hero.targetPosition.y,
+          z: this._hero.targetPosition.z,
+        });
+
+        if (!result || !result.success) {
+          console.error('❌ Blockchain transaction failed, blocking movement');
+          this._isProcessingMove = false;
+          return;
+        }
+
+        console.log('✅ Blockchain confirmed, allowing movement:', result.digest);
+      } catch (error) {
+        console.error('❌ Blockchain error, blocking movement:', error);
+        this._isProcessingMove = false;
+        return;
+      }
+    } else {
+      console.warn('⚠️ onMoveMade callback not set - movement will be blocked');
+      this._isProcessingMove = false;
+      return;
+    }
+
+    // Only play sound and animate AFTER blockchain confirmation
+    AudioManager.playMoveSound();
+
+    this._hero.moving = true;
     this._hero.commitMovementAnimations({
-      onComplete: () => this.updateScore(),
+      onComplete: () => {
+        this.updateScore();
+        this._isProcessingMove = false;
+      },
     });
   };
 

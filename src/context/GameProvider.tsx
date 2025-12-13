@@ -28,6 +28,7 @@ async function rehydrateAsync() {
 export default function GameProvider({ children }) {
   const [character, setCharacter] = React.useState(defaultState.character);
   const [highscore, setHighscore] = React.useState(defaultState.highscore);
+  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const parseModulesAsync = async () => {
@@ -55,6 +56,8 @@ export default function GameProvider({ children }) {
           setHighscore(highscore);
           cacheAsync({ character, highscore });
         },
+        gameSessionId,
+        setGameSessionId,
       }}
     >
       {children}

@@ -8,6 +8,7 @@ import {
   Vibration,
   View,
   useColorScheme,
+  ViewStyle,
 } from "react-native";
 
 import GestureRecognizer, { swipeDirections } from "@/components/GestureView";
@@ -18,23 +19,46 @@ import GameOverScreen from "@/screens/GameOverScreen";
 import HomeScreen from "@/screens/HomeScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import GameContext from "@/context/GameContext";
+import { useDelegator } from "@/hooks/useDelegator";
 
 const DEBUG_CAMERA_CONTROLS = false;
 
-class Game extends Component {
+interface GameProps {
+  character: any;
+  isDarkMode: boolean;
+  isPaused?: boolean;
+  style?: ViewStyle;
+  gameSessionId: string | null;
+  recordMove: (gameSessionId: string, x: number, y: number, z: number) => Promise<{ digest: string; success: boolean }>;
+}
+
+interface GameState {
+  ready: boolean;
+  score: number;
+  viewKey: number;
+  gameState: any;
+  showSettings: boolean;
+}
+
+class Game extends Component<GameProps, GameState> {
+  engine!: Engine;
+  transitionScreensValue: Animated.Value;
+
   /// Reserve State for UI related updates...
-  state = {
+  state: GameState = {
     ready: false,
     score: 0,
     viewKey: 0,
     gameState: State.Game.none,
     showSettings: false,
-    // gameState: State.Game.gameOver
   };
 
-  transitionScreensValue = new Animated.Value(1);
+  constructor(props: GameProps) {
+    super(props);
+    this.transitionScreensValue = new Animated.Value(1);
+  }
 
-  UNSAFE_componentWillReceiveProps(nextProps, nextState) {
+  UNSAFE_componentWillReceiveProps(nextProps: GameProps, nextState: GameState) {
     if (nextState.gameState && nextState.gameState !== this.state.gameState) {
       this.updateWithGameState(nextState.gameState, this.state.gameState);
     }
@@ -157,6 +181,38 @@ class Game extends Component {
       this.setState({ gameState: State.Game.gameOver });
       // this.props.navigation.navigate('GameOver')
     };
+
+    // On-chain move recording - now BLOCKING (waits for confirmation)
+    this.engine.onMoveMade = async (position) => {
+      const { gameSessionId, recordMove } = this.props;
+      console.log('📍 onMoveMade callback triggered', {
+        gameSessionId,
+        hasRecordMove: !!recordMove,
+        position,
+      });
+
+      if (!gameSessionId) {
+        console.error('❌ No gameSessionId available - cannot record move');
+        return { success: false, digest: '' };
+      }
+
+      if (!recordMove) {
+        console.error('❌ No recordMove function available');
+        return { success: false, digest: '' };
+      }
+
+      console.log('⛓️ Waiting for blockchain confirmation...');
+
+      try {
+        const result = await recordMove(gameSessionId, position.x, position.y, position.z);
+        console.log('✅ Move recorded on blockchain:', result.digest);
+        return result;
+      } catch (error) {
+        console.error('❌ Failed to record move on blockchain:', error);
+        return { success: false, digest: '' };
+      }
+    };
+
     this.engine.setupGame(this.props.character);
     this.engine.init();
   }
@@ -303,10 +359,17 @@ const GestureView = ({ onStartGesture, onSwipe, ...props }) => {
 
 function GameScreen(props) {
   const scheme = useColorScheme();
-  const { character } = React.useContext(GameContext);
+  const { character, gameSessionId } = React.useContext(GameContext);
+  const { recordMove } = useDelegator();
 
   return (
-    <Game {...props} character={character} isDarkMode={scheme === "dark"} />
+    <Game
+      {...props}
+      character={character}
+      isDarkMode={scheme === "dark"}
+      gameSessionId={gameSessionId}
+      recordMove={recordMove}
+    />
   );
 }
 

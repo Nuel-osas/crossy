@@ -14,7 +14,7 @@ import Hand from "@/components/HandCTA";
 import Footer from "@/components/Home/Footer";
 import GameContext from "@/context/GameContext";
 import { WalletButton } from "@/components/WalletButton";
-import { useCurrentAccount, useSignAndExecuteTransaction } from "@mysten/dapp-kit";
+import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from "@mysten/dapp-kit";
 import { useDelegator } from "@/hooks/useDelegator";
 import { useTransactionToast } from "@/hooks/useTransactionToast";
 import { TransactionToastContainer } from "@/components/TransactionToastContainer";
@@ -23,8 +23,27 @@ import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS } from "@/config/contracts";
 
 let hasShownTitle = false;
 
-function Screen(props) {
-  const { setCharacter, character } = React.useContext(GameContext);
+interface HomeScreenProps {
+  coins: number;
+  onPlay: () => void;
+}
+
+interface KeyboardEvent {
+  keyCode: number;
+}
+
+interface SuiObjectChange {
+  type: string;
+  objectId?: string;
+  owner?: {
+    Shared?: {
+      initial_shared_version: number;
+    };
+  };
+}
+
+function Screen(props: HomeScreenProps): JSX.Element {
+  const { setCharacter, character, gameSessionId, setGameSessionId } = React.useContext(GameContext);
   const animation = new Animated.Value(0);
 
   // Blockchain integration
@@ -32,11 +51,11 @@ function Screen(props) {
   const { mutate: signAndExecute } = useSignAndExecuteTransaction();
   const { delegatorAddress, isInitialized: isDelegatorReady, fundDelegatorForGame } = useDelegator();
   const { toasts, addToast, addErrorToast, updateToast, removeToast } = useTransactionToast();
-  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
-  const [isCreatingSession, setIsCreatingSession] = React.useState(false);
+  const [isCreatingSession, setIsCreatingSession] = React.useState<boolean>(false);
+  const suiClient = useSuiClient();
 
   // Function to create game session on blockchain
-  const startGameOnChain = React.useCallback(async () => {
+  const startGameOnChain = React.useCallback(async (): Promise<boolean> => {
     if (!account || !isDelegatorReady || !delegatorAddress) {
       addErrorToast('Please connect your wallet first');
       return false;
@@ -71,19 +90,58 @@ function Screen(props) {
 
       // Sign and execute with user's wallet
       signAndExecute(
-        { transaction },
         {
-          onSuccess: (result) => {
+          transaction,
+          options: {
+            showEffects: true,
+            showObjectChanges: true,
+          },
+        },
+        {
+          onSuccess: async (result) => {
             console.log('✅ Game session created:', result.digest);
-            updateToast(toastId, 'confirmed');
-            setIsCreatingSession(false);
 
-            // Extract game session ID from transaction effects
-            // For now, we'll use the digest as session ID
-            setGameSessionId(result.digest);
+            try {
+              // Fetch full transaction details to get decoded object changes
+              const txDetails = await suiClient.getTransactionBlock({
+                digest: result.digest,
+                options: {
+                  showObjectChanges: true,
+                },
+              });
 
-            // Start the actual game
-            props.onPlay();
+              console.log('Transaction details:', txDetails);
+              console.log('Object changes:', txDetails.objectChanges);
+
+              // Find the shared GameSession object from objectChanges
+              const gameSession = txDetails.objectChanges?.find((obj: SuiObjectChange) =>
+                obj.type === 'created' &&
+                obj.owner &&
+                typeof obj.owner === 'object' &&
+                'Shared' in obj.owner
+              );
+
+              if (gameSession?.objectId) {
+                const sessionId = gameSession.objectId;
+                console.log('🎮 Game session ID:', sessionId);
+                setGameSessionId(sessionId);
+              } else {
+                console.error('⚠️ Could not find GameSession in transaction');
+                console.error('Available object changes:', txDetails.objectChanges);
+              }
+
+              updateToast(toastId, 'confirmed');
+              setIsCreatingSession(false);
+
+              // Start the actual game
+              props.onPlay();
+            } catch (error) {
+              console.error('❌ Failed to fetch transaction details:', error);
+              updateToast(toastId, 'confirmed');
+              setIsCreatingSession(false);
+              // Still start the game even if we couldn't get session ID
+              props.onPlay();
+            }
           },
           onError: (error) => {
             console.error('❌ Failed to create game session:', error);
@@ -102,19 +160,19 @@ function Screen(props) {
       removeToast(toastId);
       return false;
     }
-  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession]);
+  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, suiClient, setGameSessionId]);
 
   React.useEffect(() => {
-    function onKeyUp({ keyCode }) {
+    function onKeyUp(event: KeyboardEvent) {
       // Space, up-arrow
-      if ([32, 38].includes(keyCode)) {
+      if ([32, 38].includes(event.keyCode)) {
         startGameOnChain();
       }
     }
 
-    window.addEventListener("keyup", onKeyUp, false);
+    window.addEventListener("keyup", onKeyUp as any, false);
     return () => {
-      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keyup", onKeyUp as any);
     };
   }, [startGameOnChain]);
 

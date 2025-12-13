@@ -48,6 +48,14 @@ module crossy_contracts::crossy_contracts {
         is_active: bool,
         /// Final score (set when game ends)
         final_score: u64,
+        /// Total moves made
+        total_moves: u64,
+        /// Current position X (left/right)
+        current_x_position: u64,
+        /// Current position Y (up/down)
+        current_y_position: u64,
+        /// Current position Z (forward progress)
+        current_z_position: u64,
     }
 
     /// Event when game starts
@@ -66,6 +74,17 @@ module crossy_contracts::crossy_contracts {
         duration_ms: u64,
         is_new_personal_best: bool,
         is_new_global_record: bool,
+    }
+
+    /// Event when a move is recorded
+    public struct MoveRecorded has copy, drop {
+        session_id: address,
+        player: address,
+        move_number: u64,
+        new_x_position: u64,
+        new_y_position: u64,
+        new_z_position: u64,
+        timestamp: u64,
     }
 
     /// Error codes
@@ -105,6 +124,10 @@ module crossy_contracts::crossy_contracts {
             start_time,
             is_active: true,
             final_score: 0,
+            total_moves: 0,
+            current_x_position: 0,
+            current_y_position: 0,
+            current_z_position: 0,
         };
 
         let session_id = object::uid_to_address(&session.id);
@@ -116,13 +139,50 @@ module crossy_contracts::crossy_contracts {
             start_time,
         });
 
-        // Transfer session to player
-        transfer::transfer(session, player);
+        // Share the session object so it can be mutated for move recording
+        transfer::share_object(session);
+    }
+
+    /// Record a move on-chain (called by delegator for each movement)
+    public entry fun record_move(
+        session: &mut GameSession,
+        new_x_position: u64,
+        new_y_position: u64,
+        new_z_position: u64,
+        clock: &Clock,
+        ctx: &mut TxContext
+    ) {
+        let sender = tx_context::sender(ctx);
+
+        // Validate session is active and sender is authorized
+        assert!(session.is_active, ESessionAlreadyEnded);
+        assert!(
+            session.player == sender || session.delegator == sender,
+            ENotSessionOwner
+        );
+
+        // Update move count and position
+        session.total_moves = session.total_moves + 1;
+        session.current_x_position = new_x_position;
+        session.current_y_position = new_y_position;
+        session.current_z_position = new_z_position;
+
+        // Emit move event
+        let session_id = object::uid_to_address(&session.id);
+        event::emit(MoveRecorded {
+            session_id,
+            player: session.player,
+            move_number: session.total_moves,
+            new_x_position,
+            new_y_position,
+            new_z_position,
+            timestamp: clock::timestamp_ms(clock),
+        });
     }
 
     /// End game and submit score
     public entry fun end_game(
-        session: GameSession,
+        session: &mut GameSession,
         stats: &mut GameStats,
         score: u64,
         clock: &Clock,
@@ -140,6 +200,10 @@ module crossy_contracts::crossy_contracts {
         assert!(score > 0, EScoreTooLow);
 
         let player = session.player;
+
+        // Mark session as ended
+        session.is_active = false;
+        session.final_score = score;
 
         let end_time = clock::timestamp_ms(clock);
         let duration_ms = end_time - session.start_time;
@@ -191,9 +255,7 @@ module crossy_contracts::crossy_contracts {
             is_new_global_record,
         });
 
-        // Delete the session
-        let GameSession { id, player: _, delegator: _, start_time: _, is_active: _, final_score: _ } = session;
-        object::delete(id);
+        // Session remains as a shared object (marked inactive)
     }
 
     /// Get player statistics

@@ -122,6 +122,80 @@ export function useDelegator() {
     return { success: true, tx };
   }, [delegatorState.address]);
 
+  // Record move using delegator (seamless - no wallet popup!)
+  const recordMove = useCallback(async (
+    gameSessionId: string,
+    x: number,
+    y: number,
+    z: number,
+  ): Promise<{ digest: string; success: boolean }> => {
+    console.log('🎯 recordMove called', {
+      gameSessionId,
+      position: { x, y, z },
+      hasKeypair: !!delegatorState.keypair,
+      delegatorAddress: delegatorState.address,
+    });
+
+    if (!delegatorState.keypair || !delegatorState.address) {
+      const error = 'Delegator not initialized';
+      console.error('❌', error);
+      throw new Error(error);
+    }
+
+    try {
+      const tx = new Transaction();
+      tx.setSender(delegatorState.address);
+
+      console.log('🔧 Building transaction...', {
+        packageId: CONTRACT_CONFIG.PACKAGE_ID,
+        sessionId: gameSessionId,
+        position: {
+          x: Math.floor(x),
+          y: Math.floor(y),
+          z: Math.floor(z),
+        },
+      });
+
+      // Call record_move with delegator signing
+      tx.moveCall({
+        target: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::record_move`,
+        arguments: [
+          tx.object(gameSessionId),
+          tx.pure.u64(Math.floor(x)),
+          tx.pure.u64(Math.floor(y)),
+          tx.pure.u64(Math.floor(z)),
+          tx.object(CONTRACT_CONFIG.CLOCK_ID),
+        ],
+      });
+
+      console.log('📤 Signing and executing transaction...');
+
+      // Execute with delegator keypair (no wallet popup!)
+      const result = await suiClient.signAndExecuteTransaction({
+        signer: delegatorState.keypair,
+        transaction: tx,
+        options: {
+          showEffects: true,
+        },
+      });
+
+      console.log('🎮 Move recorded on-chain:', result.digest);
+
+      return {
+        digest: result.digest,
+        success: result.effects?.status.status === 'success',
+      };
+    } catch (error: any) {
+      console.error('❌ Failed to record move:', error);
+      console.error('Error details:', {
+        message: error?.message,
+        code: error?.code,
+        data: error?.data,
+      });
+      throw error;
+    }
+  }, [delegatorState.keypair, delegatorState.address, suiClient]);
+
   // Submit score using delegator (seamless - no wallet popup!)
   const submitGameScore = useCallback(async (
     gameSessionId: string,
@@ -225,6 +299,7 @@ export function useDelegator() {
     // Actions
     checkBalance,
     fundDelegatorForGame,
+    recordMove,
     submitGameScore,
     autoReclaimGas,
   };
