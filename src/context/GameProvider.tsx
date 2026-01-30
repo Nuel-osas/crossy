@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as React from "react";
 
 import GameContext from "./GameContext";
+import { useMoveToast } from "../hooks/useMoveToast";
 
 const STORAGE_KEY = "@BouncyBacon:Character:v2"; // Changed to reset cached character
 const SHOULD_REHYDRATE = true;
@@ -28,6 +29,12 @@ async function rehydrateAsync() {
 export default function GameProvider({ children }) {
   const [character, setCharacter] = React.useState(defaultState.character);
   const [highscore, setHighscore] = React.useState(defaultState.highscore);
+  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
+  const [recordMoveOnChain, setRecordMoveOnChain] = React.useState<((direction: number, positionX: number, positionZ: number) => Promise<void>) | null>(null);
+  const [isMovePending, setIsMovePending] = React.useState(false);
+
+  // Move toast for on-chain confirmations
+  const { toasts: moveToasts, addMoveToast, removeToast: removeMoveToast, resetCounter: resetMoveCounter } = useMoveToast();
 
   React.useEffect(() => {
     const parseModulesAsync = async () => {
@@ -55,6 +62,16 @@ export default function GameProvider({ children }) {
           setHighscore(highscore);
           cacheAsync({ character, highscore });
         },
+        gameSessionId,
+        setGameSessionId,
+        recordMoveOnChain,
+        setRecordMoveOnChain: (fn) => setRecordMoveOnChain(() => fn),
+        isMovePending,
+        setIsMovePending,
+        moveToasts,
+        addMoveToast,
+        removeMoveToast,
+        resetMoveCounter,
       }}
     >
       {children}
