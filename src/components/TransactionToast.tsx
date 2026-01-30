@@ -1,10 +1,10 @@
 /**
  * TransactionToast Component - Individual toast notification
- * Features glassmorphic styling for a modern, elegant look
+ * Glassmorphic design with status dot and transaction hash
  */
 
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Animated, Linking, Platform } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Animated, Linking, Platform, ActivityIndicator } from 'react-native';
 import { getExplorerUrl } from '../config/contracts';
 
 export interface ToastProps {
@@ -19,11 +19,11 @@ export interface ToastProps {
 }
 
 export function TransactionToast({ id, status, txHash, message, latencyMs, moveNumber, direction, onRemove }: ToastProps) {
-  const slideAnim = React.useRef(new Animated.Value(300)).current;
+  const slideAnim = React.useRef(new Animated.Value(-300)).current; // Slide from left
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Slide in animation
+    // Slide in animation from left
     Animated.parallel([
       Animated.timing(slideAnim, {
         toValue: 0,
@@ -41,10 +41,9 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
     if (status === 'confirmed') {
       const timer = setTimeout(() => {
         dismissToast();
-      }, 10000);
+      }, 8000);
       return () => clearTimeout(timer);
     } else if (status === 'verified') {
-      // Verified moves dismiss faster
       const timer = setTimeout(() => {
         dismissToast();
       }, 4000);
@@ -60,7 +59,7 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
   const dismissToast = () => {
     Animated.parallel([
       Animated.timing(slideAnim, {
-        toValue: 300,
+        toValue: -300,
         duration: 200,
         useNativeDriver: true,
       }),
@@ -74,9 +73,12 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
     });
   };
 
-  const truncateHash = (hash: string) => {
-    if (hash.length <= 16) return hash;
-    return `${hash.slice(0, 8)}...${hash.slice(-4)}`;
+  const formatHash = (hash: string) => {
+    if (!hash) return '';
+    // Format: 0X83B1D9...4DFE (uppercase, abbreviated)
+    const upper = hash.toUpperCase();
+    if (upper.length <= 14) return upper;
+    return `${upper.slice(0, 8)}...${upper.slice(-4)}`;
   };
 
   const handlePress = () => {
@@ -90,41 +92,20 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
     }
   };
 
-  const getStatusIcon = () => {
-    if (status === 'pending') {
-      return '⏳';
-    } else if (status === 'confirmed') {
-      return '✅';
-    } else if (status === 'verified') {
-      return '⚡';
-    } else {
-      return '❌';
-    }
-  };
-
-  const getStatusColor = () => {
-    if (status === 'pending') {
-      return '#60A5FA'; // Blue
-    } else if (status === 'confirmed') {
-      return '#34D399'; // Green
-    } else if (status === 'verified') {
-      return '#A78BFA'; // Purple for verified
-    } else {
-      return '#F87171'; // Red
-    }
-  };
-
   const getTitle = () => {
     if (status === 'pending') {
       return 'SETTLING TRANSACTION...';
     } else if (status === 'confirmed') {
       return 'TRANSACTION CONFIRMED!';
     } else if (status === 'verified') {
-      return `MOVE #${moveNumber} ${direction} VERIFIED`;
+      return 'MOVE VERIFIED!';
     } else {
-      return 'TRANSACTION ERROR';
+      return 'TRANSACTION FAILED';
     }
   };
+
+  const isLoading = status === 'pending';
+  const isConfirmed = status === 'confirmed' || status === 'verified';
 
   return (
     <Animated.View
@@ -137,40 +118,40 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
       ]}
     >
       <TouchableOpacity
-        style={[styles.toastInner, { borderColor: getStatusColor() }]}
+        style={styles.toastInner}
         onPress={handlePress}
         activeOpacity={0.8}
       >
-        {/* Glassmorphic background effect */}
+        {/* Glassmorphic background */}
         <View style={styles.glassBackground} />
 
         <View style={styles.content}>
-          <View style={styles.iconContainer}>
-            <Text style={styles.icon}>{getStatusIcon()}</Text>
+          {/* Status indicator */}
+          <View style={styles.statusContainer}>
+            {isLoading ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <View style={[
+                styles.statusDot,
+                isConfirmed ? styles.statusDotGreen : styles.statusDotRed
+              ]} />
+            )}
           </View>
 
+          {/* Text content */}
           <View style={styles.textContainer}>
-            <Text style={styles.title}>{getTitle()}</Text>
-            {status === 'verified' && txHash && (
-              <Text style={styles.hash}>TX: {truncateHash(txHash)} | {latencyMs}ms</Text>
-            )}
-            {status !== 'error' && status !== 'verified' && txHash && (
-              <Text style={styles.hash}>TXN HASH: {truncateHash(txHash)}</Text>
+            <Text style={[styles.title, isConfirmed && styles.titleGreen]}>
+              {getTitle()}
+            </Text>
+            {txHash && (
+              <Text style={styles.hash}>
+                TXN HASH:<Text style={styles.hashValue}>{formatHash(txHash)}</Text>
+              </Text>
             )}
             {status === 'error' && message && (
-              <Text style={styles.errorMessage}>{message}</Text>
+              <Text style={styles.errorMessage} numberOfLines={1}>{message}</Text>
             )}
           </View>
-
-          {status !== 'error' && (
-            <Text style={styles.arrow}>→</Text>
-          )}
-
-          {status === 'error' && (
-            <TouchableOpacity onPress={dismissToast} style={styles.closeButton}>
-              <Text style={styles.closeIcon}>✕</Text>
-            </TouchableOpacity>
-          )}
         </View>
       </TouchableOpacity>
     </Animated.View>
@@ -179,75 +160,78 @@ export function TransactionToast({ id, status, txHash, message, latencyMs, moveN
 
 const styles = StyleSheet.create({
   toast: {
-    marginBottom: 12,
-    width: '100%',
-    maxWidth: 400,
+    marginBottom: 8,
   },
   toastInner: {
-    borderRadius: 16,
-    borderWidth: 2,
+    borderRadius: 12,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     ...Platform.select({
       web: {
         backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
       },
     }),
   },
   glassBackground: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(30, 30, 30, 0.85)',
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     gap: 12,
   },
-  iconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  statusContainer: {
+    width: 20,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: {
-    fontSize: 18,
+  statusDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  statusDotGreen: {
+    backgroundColor: '#22c55e',
+    shadowColor: '#22c55e',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+  },
+  statusDotRed: {
+    backgroundColor: '#ef4444',
   },
   textContainer: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   title: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     letterSpacing: 0.5,
   },
+  titleGreen: {
+    color: '#22c55e',
+  },
   hash: {
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#888888',
     fontSize: 11,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
+  hashValue: {
+    color: '#FFFFFF',
+    textDecorationLine: 'underline',
+  },
   errorMessage: {
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: '#ef4444',
     fontSize: 11,
-    lineHeight: 16,
-  },
-  arrow: {
-    color: 'rgba(255, 255, 255, 0.5)',
-    fontSize: 20,
-    fontWeight: '300',
-  },
-  closeButton: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeIcon: {
-    color: 'rgba(255, 255, 255, 0.6)',
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });

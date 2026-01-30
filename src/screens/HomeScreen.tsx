@@ -26,7 +26,8 @@ let hasShownTitle = false;
 
 function Screen(props) {
   const { setCharacter, character, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending } = React.useContext(GameContext);
-  const animation = new Animated.Value(0);
+  // Use useRef to keep animation stable across renders
+  const animation = React.useRef(new Animated.Value(0)).current;
 
   // Blockchain integration
   const account = useCurrentAccount();
