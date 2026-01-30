@@ -8,11 +8,11 @@ export const CONTRACT_CONFIG = {
   NETWORK: 'testnet' as const,
 
   // Package ID - main contract package
-  PACKAGE_ID: '0x9911f3e898b2f9d094d396fe425fa9050999f812f4cb228b225217bc6ea27e28',
+  PACKAGE_ID: '0x67aa95b6ed25c50bf667ebbd638809883df56b79b35998bcda43247e12b93941',
 
   // Shared Objects
-  GAME_STATS_ID: '0x7ba0f05517dfc5f24417b0c124a0b02024d219ca786cc98482ab044bf210a039',
-  LEADERBOARD_ID: '0xea6c093929d0b13286649c9fcc473f543be7a50c2958c94dbb40f10b9a598f43',
+  GAME_STATS_ID: '0xcc8c96ac2fdcf6e8cbc21f8124e81ade5c50df8b1effd4133f77be75741447d9',
+  LEADERBOARD_ID: '0xb618cc1325523965165307886b39fbdce771d2ec16149504feab802040d947ab',
 
   // System Objects
   CLOCK_ID: '0x6', // Sui clock object
@@ -37,10 +37,19 @@ export const CONTRACT_CONFIG = {
 // Contract function targets
 export const CONTRACT_FUNCTIONS = {
   START_GAME: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::start_game`,
+  RECORD_MOVE: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::record_move`,
   END_GAME: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::end_game`,
   GET_PLAYER_STATS: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::get_player_stats`,
   GET_GLOBAL_STATS: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::get_global_stats`,
   SUBMIT_SCORE: `${CONTRACT_CONFIG.PACKAGE_ID}::leaderboard::submit_score`,
+} as const;
+
+// Move direction constants (must match contract)
+export const MOVE_DIRECTIONS = {
+  UP: 0,
+  DOWN: 1,
+  LEFT: 2,
+  RIGHT: 3,
 } as const;
 
 // Helper function to get explorer URL for transaction
