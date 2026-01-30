@@ -14,7 +14,7 @@ import Hand from "@/components/HandCTA";
 import Footer from "@/components/Home/Footer";
 import GameContext from "@/context/GameContext";
 import { WalletButton } from "@/components/WalletButton";
-import { useCurrentAccount, useSignAndExecuteTransaction } from "@mysten/dapp-kit";
+import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from "@mysten/dapp-kit";
 import { useDelegator } from "@/hooks/useDelegator";
 import { useTransactionToast } from "@/hooks/useTransactionToast";
 import { TransactionToastContainer } from "@/components/TransactionToastContainer";
@@ -24,15 +24,23 @@ import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS } from "@/config/contracts";
 let hasShownTitle = false;
 
 function Screen(props) {
-  const { setCharacter, character } = React.useContext(GameContext);
+  const { setCharacter, character, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending } = React.useContext(GameContext);
   const animation = new Animated.Value(0);
 
   // Blockchain integration
   const account = useCurrentAccount();
   const { mutate: signAndExecute } = useSignAndExecuteTransaction();
-  const { delegatorAddress, isInitialized: isDelegatorReady, fundDelegatorForGame } = useDelegator();
+  const suiClient = useSuiClient();
+  const {
+    delegatorAddress,
+    isInitialized: isDelegatorReady,
+    fundDelegatorForGame,
+    recordMove,
+    checkBalance,
+    autoReclaimGas,
+    MOVE_DIRECTIONS,
+  } = useDelegator();
   const { toasts, addToast, addErrorToast, updateToast, removeToast } = useTransactionToast();
-  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
 
   // Function to create game session on blockchain
@@ -50,11 +58,28 @@ function Screen(props) {
     const toastId = addToast('pending');
 
     try {
+      // Step 1: Reclaim any leftover SUI from delegator back to wallet
+      const currentBalance = await checkBalance();
+      if (currentBalance > BigInt(0)) {
+        console.log(`🔄 Reclaiming ${Number(currentBalance) / 1_000_000_000} SUI from delegator...`);
+        try {
+          const reclaimResult = await autoReclaimGas(account.address);
+          if (reclaimResult.digest) {
+            console.log(`✅ Reclaimed ${Number(reclaimResult.recovered) / 1_000_000_000} SUI back to wallet`);
+          }
+        } catch (reclaimErr) {
+          console.warn('Failed to reclaim gas (continuing anyway):', reclaimErr);
+        }
+      }
+
+      // Step 2: Create transaction to fund delegator and start game
       const transaction = new Transaction();
       transaction.setSender(account.address);
 
-      // Fund delegator with gas (0.1 SUI)
+      // Fund delegator with fresh 0.1 SUI
       const gameGasAmount = CONTRACT_CONFIG.GAME_GAS_AMOUNT;
+      console.log(`💰 Funding delegator with ${gameGasAmount / 1_000_000_000} SUI`);
+
       const [gasCoin] = transaction.splitCoins(transaction.gas, [
         transaction.pure.u64(gameGasAmount),
       ]);
@@ -71,16 +96,77 @@ function Screen(props) {
 
       // Sign and execute with user's wallet
       signAndExecute(
-        { transaction },
         {
-          onSuccess: (result) => {
+          transaction,
+          options: {
+            showEffects: true,
+            showObjectChanges: true,
+          },
+        } as any,
+        {
+          onSuccess: async (result: any) => {
             console.log('✅ Game session created:', result.digest);
             updateToast(toastId, 'confirmed');
             setIsCreatingSession(false);
 
-            // Extract game session ID from transaction effects
-            // For now, we'll use the digest as session ID
-            setGameSessionId(result.digest);
+            // Get the GameSession object ID from the transaction result
+            // Since GameSession is now a shared object, we need to find it from created objects
+            let sessionObjectId: string | null = null;
+
+            try {
+              // Wait for transaction to be indexed before fetching details
+              // This prevents "transaction not found" errors due to RPC indexing delay
+              console.log('⏳ Waiting for transaction to be indexed...');
+              const txDetails = await suiClient.waitForTransaction({
+                digest: result.digest,
+                options: {
+                  showEffects: true,
+                  showObjectChanges: true,
+                },
+              });
+
+              console.log('📦 Transaction object changes:', txDetails.objectChanges);
+
+              // Find the created GameSession object
+              const gameSessionChange = txDetails.objectChanges?.find(
+                (change: any) =>
+                  change.type === 'created' &&
+                  change.objectType?.includes('GameSession')
+              );
+
+              if (gameSessionChange && 'objectId' in gameSessionChange) {
+                sessionObjectId = gameSessionChange.objectId;
+                console.log('🎮 GameSession object ID from tx:', sessionObjectId);
+              }
+            } catch (err) {
+              console.error('Failed to get GameSession from transaction:', err);
+            }
+
+            if (!sessionObjectId) {
+              console.error('❌ Could not find GameSession object');
+              addErrorToast('Failed to get game session ID');
+              return;
+            }
+
+            setGameSessionId(sessionObjectId);
+
+            // Reset move counter and pending state for new game
+            resetMoveCounter();
+            setIsMovePending(false);
+
+            console.log('🎯 Setting up recordMoveOnChain function for session:', sessionObjectId);
+            // Set up the on-chain move recording function with timing
+            setRecordMoveOnChain((direction: number, positionX: number, positionZ: number) => {
+              console.log('📤 recordMoveOnChain called:', { direction, positionX, positionZ });
+              const startTime = Date.now();
+              return recordMove(sessionObjectId, direction, positionX, positionZ)
+                .then((result) => {
+                  const latencyMs = Date.now() - startTime;
+                  // Log latency to console only - no toast to avoid re-renders/glitches
+                  console.log(`⚡ Move confirmed in ${latencyMs}ms | tx: ${result.digest}`);
+                })
+                .catch((err) => console.error('Move recording failed:', err));
+            });
 
             // Start the actual game
             props.onPlay();
@@ -102,7 +188,7 @@ function Screen(props) {
       removeToast(toastId);
       return false;
     }
-  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession]);
+  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas]);
 
   React.useEffect(() => {
     function onKeyUp({ keyCode }) {

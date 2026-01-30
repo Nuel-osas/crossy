@@ -18,6 +18,7 @@ import GameOverScreen from "@/screens/GameOverScreen";
 import HomeScreen from "@/screens/HomeScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import GameContext from "@/context/GameContext";
+import { MoveToastContainer } from "@/components/MoveToast";
 
 const DEBUG_CAMERA_CONTROLS = false;
 
@@ -168,7 +169,13 @@ class Game extends Component {
     this.engine.init();
   };
 
-  onSwipe = (gestureName) => this.engine.moveWithDirection(gestureName);
+  onSwipe = (gestureName) => {
+    // Block moves while previous is settling on-chain (using ref, no re-renders)
+    if (this.props.canMove && !this.props.canMove()) {
+      return;
+    }
+    this.engine.moveWithDirection(gestureName, this.props.recordMoveOnChain);
+  };
 
   renderGame = () => {
     if (!this.state.ready) return;
@@ -303,10 +310,40 @@ const GestureView = ({ onStartGesture, onSwipe, ...props }) => {
 
 function GameScreen(props) {
   const scheme = useColorScheme();
-  const { character } = React.useContext(GameContext);
+  const { character, recordMoveOnChain, moveToasts, removeMoveToast } = React.useContext(GameContext);
+
+  // Use ref to track pending state - no re-renders, no screen glitches
+  const isMovePendingRef = React.useRef(false);
+
+  // Check if move is allowed (not pending)
+  const canMove = React.useCallback(() => {
+    return !isMovePendingRef.current;
+  }, []);
+
+  // Wrap recordMoveOnChain to handle pending state - blocks new moves until current settles
+  const recordMoveWithPending = React.useCallback(async (direction: number, positionX: number, positionZ: number) => {
+    if (!recordMoveOnChain) return;
+
+    isMovePendingRef.current = true;
+    try {
+      await recordMoveOnChain(direction, positionX, positionZ);
+    } finally {
+      isMovePendingRef.current = false;
+    }
+  }, [recordMoveOnChain]);
 
   return (
-    <Game {...props} character={character} isDarkMode={scheme === "dark"} />
+    <>
+      <Game
+        {...props}
+        character={character}
+        isDarkMode={scheme === "dark"}
+        recordMoveOnChain={recordMoveOnChain ? recordMoveWithPending : null}
+        canMove={canMove}
+      />
+      {/* On-chain move confirmation toasts */}
+      <MoveToastContainer toasts={moveToasts} onRemove={removeMoveToast} />
+    </>
   );
 }
 
