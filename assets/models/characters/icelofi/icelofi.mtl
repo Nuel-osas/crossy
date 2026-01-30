@@ -1,0 +1,4 @@
+# Ice Lofi Material
+newmtl palette
+Kd 1 1 1
+map_Kd icelofi.png
