@@ -18,9 +18,10 @@ export interface Toast {
 export function useTransactionToast() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const addToast = useCallback((txHash: string) => {
+  // Add a pending toast (optionally with txHash if known)
+  const addToast = useCallback((status: 'pending' | 'confirmed' = 'pending', txHash?: string) => {
     const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, status: 'pending', txHash }]);
+    setToasts((prev) => [...prev, { id, status, txHash }]);
     return id;
   }, []);
 
@@ -37,9 +38,10 @@ export function useTransactionToast() {
     return id;
   }, []);
 
-  const updateToast = useCallback((id: string, status: 'confirmed') => {
+  // Update a toast's status and optionally set the txHash
+  const updateToast = useCallback((id: string, status: 'confirmed' | 'error', txHash?: string) => {
     setToasts((prev) =>
-      prev.map((toast) => (toast.id === id ? { ...toast, status } : toast))
+      prev.map((toast) => (toast.id === id ? { ...toast, status, ...(txHash && { txHash }) } : toast))
     );
   }, []);
 

@@ -25,7 +25,7 @@ import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS } from "@/config/contracts";
 let hasShownTitle = false;
 
 function Screen(props) {
-  const { setCharacter, character, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending } = React.useContext(GameContext);
+  const { setCharacter, character, setGameSessionId, setRecordMoveOnChain, addPendingMoveToast, confirmMoveToast, resetMoveCounter, setIsMovePending } = React.useContext(GameContext);
   // Use useRef to keep animation stable across renders
   const animation = React.useRef(new Animated.Value(0)).current;
 
@@ -50,15 +50,36 @@ function Screen(props) {
   // Store current session ID in ref for the queue
   const currentSessionIdRef = React.useRef<string | null>(null);
 
+  // Track pending move toasts by queue move ID -> context toast ID
+  const pendingMoveToastsRef = React.useRef<Map<string, string>>(new Map());
+
   // Move queue - processes moves sequentially to avoid object lock errors
   const { enqueueMove, clearQueue } = useMoveQueue({
     recordMove,
     sessionIdRef: currentSessionIdRef,  // Pass ref directly for latest value
-    onMoveRecorded: (digest, latencyMs, queueLength) => {
+    onMoveQueued: (moveId, direction) => {
+      // Show "SETTLING TRANSACTION..." toast using context (persists across screens)
+      const toastId = addPendingMoveToast();
+      pendingMoveToastsRef.current.set(moveId, toastId);
+      console.log(`📤 Move queued | id: ${moveId} | toast: ${toastId}`);
+    },
+    onMoveRecorded: (moveId, digest, latencyMs, queueLength) => {
       console.log(`✅ Move recorded | tx: ${digest} | ${latencyMs}ms | pending: ${queueLength}`);
+      // Update toast to "TRANSACTION CONFIRMED!" using context
+      const toastId = pendingMoveToastsRef.current.get(moveId);
+      if (toastId) {
+        confirmMoveToast(toastId, digest);
+        pendingMoveToastsRef.current.delete(moveId);
+      }
     },
     onMoveError: (error, move) => {
       console.error(`❌ Move ${move.direction} failed:`, error.message);
+      // Remove failed toast
+      const toastId = pendingMoveToastsRef.current.get(move.id);
+      if (toastId) {
+        // Could add error toast here if needed
+        pendingMoveToastsRef.current.delete(move.id);
+      }
     },
     maxQueueSize: 20, // Allow up to 20 moves queued
   });
@@ -211,7 +232,7 @@ function Screen(props) {
       removeToast(toastId);
       return false;
     }
-  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas, enqueueMove, clearQueue]);
+  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas, enqueueMove, clearQueue]);
 
   React.useEffect(() => {
     function onKeyUp({ keyCode }) {

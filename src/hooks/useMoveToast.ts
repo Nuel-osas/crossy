@@ -1,9 +1,18 @@
 /**
- * useMoveToast Hook - Manages move confirmation toasts
+ * useMoveToast Hook - Manages move confirmation toasts with pending/confirmed states
  */
 
-import { useState, useCallback } from 'react';
-import { MoveToastData } from '../components/MoveToast';
+import { useState, useCallback, useRef } from 'react';
+
+export interface MoveToastData {
+  id: string;
+  status: 'pending' | 'confirmed' | 'error';
+  txDigest?: string;
+  direction?: string;
+  moveNumber?: number;
+  latencyMs?: number;
+  message?: string;
+}
 
 const DIRECTION_NAMES: Record<number, 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'> = {
   0: 'UP',
@@ -14,30 +23,66 @@ const DIRECTION_NAMES: Record<number, 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'> = {
 
 export function useMoveToast() {
   const [toasts, setToasts] = useState<MoveToastData[]>([]);
-  const [moveCounter, setMoveCounter] = useState(0);
+  const moveCounterRef = useRef(0);
 
+  // Add a pending toast (before move is confirmed)
+  const addPendingToast = useCallback(() => {
+    const id = `move-${Date.now()}-${Math.random()}`;
+    moveCounterRef.current++;
+    const moveNumber = moveCounterRef.current;
+
+    setToasts(prev => [
+      {
+        id,
+        status: 'pending',
+        moveNumber,
+      },
+      ...prev,
+    ].slice(0, 10)); // Keep max 10 toasts
+
+    return id;
+  }, []);
+
+  // Update toast to confirmed with txDigest
+  const confirmToast = useCallback((id: string, txDigest: string, direction?: number) => {
+    setToasts(prev =>
+      prev.map(toast =>
+        toast.id === id
+          ? {
+              ...toast,
+              status: 'confirmed' as const,
+              txDigest,
+              direction: direction !== undefined ? DIRECTION_NAMES[direction] : toast.direction,
+            }
+          : toast
+      )
+    );
+  }, []);
+
+  // Legacy: Add confirmed toast directly (for gRPC verified moves)
   const addMoveToast = useCallback((
     direction: number,
     latencyMs: number,
     txDigest: string,
   ) => {
     const id = `move-${Date.now()}-${Math.random()}`;
-    const moveNumber = moveCounter + 1;
+    moveCounterRef.current++;
+    const moveNumber = moveCounterRef.current;
 
-    setMoveCounter(moveNumber);
     setToasts(prev => [
       {
         id,
+        status: 'confirmed',
         direction: DIRECTION_NAMES[direction] || 'UP',
         moveNumber,
         latencyMs,
         txDigest,
       },
       ...prev,
-    ].slice(0, 10)); // Keep max 10 toasts
+    ].slice(0, 10));
 
     return id;
-  }, [moveCounter]);
+  }, []);
 
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
@@ -48,13 +93,15 @@ export function useMoveToast() {
   }, []);
 
   const resetCounter = useCallback(() => {
-    setMoveCounter(0);
+    moveCounterRef.current = 0;
     setToasts([]);
   }, []);
 
   return {
     toasts,
-    moveCounter,
+    moveCounter: moveCounterRef.current,
+    addPendingToast,
+    confirmToast,
     addMoveToast,
     removeToast,
     clearToasts,

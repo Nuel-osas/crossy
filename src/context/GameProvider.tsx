@@ -34,7 +34,14 @@ export default function GameProvider({ children }) {
   const [isMovePending, setIsMovePending] = React.useState(false);
 
   // Move toast for on-chain confirmations
-  const { toasts: moveToasts, addMoveToast, removeToast: removeMoveToast, resetCounter: resetMoveCounter } = useMoveToast();
+  const {
+    toasts: moveToasts,
+    addPendingToast,
+    confirmToast,
+    addMoveToast,
+    removeToast: removeMoveToast,
+    resetCounter: resetMoveCounter
+  } = useMoveToast();
 
   React.useEffect(() => {
     const parseModulesAsync = async () => {
@@ -69,6 +76,8 @@ export default function GameProvider({ children }) {
         isMovePending,
         setIsMovePending,
         moveToasts,
+        addPendingMoveToast: addPendingToast,
+        confirmMoveToast: confirmToast,
         addMoveToast,
         removeMoveToast,
         resetMoveCounter,

@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import { MoveToastData } from '../components/MoveToast';
+import { MoveToastData } from '../hooks/useMoveToast';
 
 export interface GameContextType {
   character: string;
@@ -17,6 +17,8 @@ export interface GameContextType {
   setIsMovePending: (pending: boolean) => void;
   // Move toasts for on-chain confirmations
   moveToasts: MoveToastData[];
+  addPendingMoveToast: () => string;  // Returns toast ID
+  confirmMoveToast: (id: string, txDigest: string, direction?: number) => void;
   addMoveToast: (direction: number, latencyMs: number, txDigest: string) => void;
   removeMoveToast: (id: string) => void;
   resetMoveCounter: () => void;
@@ -34,6 +36,8 @@ export default createContext<GameContextType>({
   isMovePending: false,
   setIsMovePending() {},
   moveToasts: [],
+  addPendingMoveToast: () => '',
+  confirmMoveToast() {},
   addMoveToast() {},
   removeMoveToast() {},
   resetMoveCounter() {},

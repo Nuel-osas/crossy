@@ -1,101 +1,128 @@
 /**
- * MoveToast - Compact, fast toast for on-chain move confirmations
- * Shows direction emoji + latency, auto-dismisses in 1.5s
+ * MoveToast - Toast for on-chain move confirmations
+ * Shows pending spinner, then confirms with green dot
  */
 
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, Animated, Platform } from 'react-native';
-
-export interface MoveToastData {
-  id: string;
-  direction: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
-  moveNumber: number;
-  latencyMs: number;
-  txDigest: string;
-}
+import { StyleSheet, Text, View, Animated, Platform, ActivityIndicator, TouchableOpacity, Linking } from 'react-native';
+import { MoveToastData } from '../hooks/useMoveToast';
+import { getExplorerUrl } from '../config/contracts';
 
 interface MoveToastProps extends MoveToastData {
   onRemove: (id: string) => void;
 }
 
-const DIRECTION_EMOJI: Record<string, string> = {
-  UP: '⬆️',
-  DOWN: '⬇️',
-  LEFT: '⬅️',
-  RIGHT: '➡️',
-};
-
-export function MoveToast({ id, direction, moveNumber, latencyMs, onRemove }: MoveToastProps) {
-  const slideAnim = useRef(new Animated.Value(100)).current;
+export function MoveToast({ id, status, txDigest, moveNumber, onRemove }: MoveToastProps) {
+  const slideAnim = useRef(new Animated.Value(-300)).current; // Slide from left
   const opacityAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
   useEffect(() => {
-    // Slide in with bounce
+    // Slide in from left
     Animated.parallel([
-      Animated.spring(slideAnim, {
+      Animated.timing(slideAnim, {
         toValue: 0,
-        tension: 100,
-        friction: 8,
+        duration: 300,
         useNativeDriver: true,
       }),
       Animated.timing(opacityAnim, {
         toValue: 1,
-        duration: 150,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 100,
-        friction: 8,
+        duration: 300,
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Auto-dismiss after 1.5s
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 100,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => onRemove(id));
-    }, 1500);
+    // Auto-dismiss confirmed toasts after 5s
+    if (status === 'confirmed') {
+      const timer = setTimeout(() => {
+        dismissToast();
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [status]);
 
-    return () => clearTimeout(timer);
-  }, []);
+  const dismissToast = () => {
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: -300,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => onRemove(id));
+  };
 
-  const isFast = latencyMs < 300;
+  const formatHash = (hash: string) => {
+    if (!hash) return '';
+    const upper = hash.toUpperCase();
+    if (upper.length <= 14) return upper;
+    return `${upper.slice(0, 8)}...${upper.slice(-4)}`;
+  };
+
+  const handlePress = () => {
+    if (txDigest) {
+      const explorerUrl = getExplorerUrl(txDigest, 'testnet');
+      Linking.openURL(explorerUrl);
+    }
+  };
+
+  const isLoading = status === 'pending';
+  const isConfirmed = status === 'confirmed';
+
+  const getTitle = () => {
+    if (isLoading) return 'SETTLING TRANSACTION...';
+    if (isConfirmed) return 'TRANSACTION CONFIRMED!';
+    return 'TRANSACTION FAILED';
+  };
 
   return (
     <Animated.View
       style={[
         styles.toast,
         {
-          transform: [
-            { translateX: slideAnim },
-            { scale: scaleAnim },
-          ],
+          transform: [{ translateX: slideAnim }],
           opacity: opacityAnim,
         },
       ]}
     >
-      <View style={styles.content}>
-        <Text style={styles.emoji}>{DIRECTION_EMOJI[direction]}</Text>
-        <View style={styles.info}>
-          <Text style={styles.moveText}>Move #{moveNumber}</Text>
-          <Text style={[styles.latency, isFast && styles.fastLatency]}>
-            {latencyMs}ms
-          </Text>
+      <TouchableOpacity
+        style={styles.toastInner}
+        onPress={handlePress}
+        activeOpacity={0.8}
+        disabled={!txDigest}
+      >
+        {/* Glassmorphic background */}
+        <View style={styles.glassBackground} />
+
+        <View style={styles.content}>
+          {/* Status indicator */}
+          <View style={styles.statusContainer}>
+            {isLoading ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <View style={[
+                styles.statusDot,
+                isConfirmed ? styles.statusDotGreen : styles.statusDotRed
+              ]} />
+            )}
+          </View>
+
+          {/* Text content */}
+          <View style={styles.textContainer}>
+            <Text style={[styles.title, isConfirmed && styles.titleGreen]}>
+              {getTitle()}
+            </Text>
+            {txDigest && (
+              <Text style={styles.hash}>
+                TXN HASH:<Text style={styles.hashValue}>{formatHash(txDigest)}</Text>
+              </Text>
+            )}
+          </View>
         </View>
-        <Text style={styles.checkmark}>✓</Text>
-      </View>
+      </TouchableOpacity>
     </Animated.View>
   );
 }
@@ -109,7 +136,7 @@ export function MoveToastContainer({ toasts, onRemove }: MoveToastContainerProps
   if (toasts.length === 0) return null;
 
   return (
-    <View style={styles.container} pointerEvents="none">
+    <View style={styles.container} pointerEvents="box-none">
       {toasts.slice(0, 5).map((toast) => (
         <MoveToast key={toast.id} {...toast} onRemove={onRemove} />
       ))}
@@ -120,54 +147,80 @@ export function MoveToastContainer({ toasts, onRemove }: MoveToastContainerProps
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    top: 80,
-    right: 16,
+    bottom: 20,
+    left: 20,
     zIndex: 1000,
-    alignItems: 'flex-end',
-    gap: 8,
+    alignItems: 'flex-start',
+    maxWidth: 280,
   },
   toast: {
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+    marginBottom: 8,
+  },
+  toastInner: {
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(76, 175, 80, 0.5)',
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     ...Platform.select({
       web: {
-        backdropFilter: 'blur(10px)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
       },
     }),
+  },
+  glassBackground: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(30, 30, 30, 0.85)',
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    gap: 12,
   },
-  emoji: {
-    fontSize: 18,
+  statusContainer: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  info: {
-    alignItems: 'flex-start',
+  statusDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
-  moveText: {
-    color: '#fff',
-    fontSize: 11,
+  statusDotGreen: {
+    backgroundColor: '#22c55e',
+    shadowColor: '#22c55e',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+  },
+  statusDotRed: {
+    backgroundColor: '#ef4444',
+  },
+  textContainer: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: '600',
-    fontFamily: 'retro',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    letterSpacing: 0.5,
   },
-  latency: {
-    color: 'rgba(255, 255, 255, 0.6)',
-    fontSize: 10,
-    fontFamily: 'monospace',
+  titleGreen: {
+    color: '#22c55e',
   },
-  fastLatency: {
-    color: '#4caf50',
+  hash: {
+    color: '#888888',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-  checkmark: {
-    color: '#4caf50',
-    fontSize: 14,
-    fontWeight: 'bold',
+  hashValue: {
+    color: '#FFFFFF',
+    textDecorationLine: 'underline',
   },
 });
