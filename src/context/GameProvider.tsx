@@ -3,10 +3,10 @@ import * as React from "react";
 
 import GameContext from "./GameContext";
 
-const STORAGE_KEY = "@BouncyBacon:Character";
+const STORAGE_KEY = "@BouncyBacon:Character:v2"; // Changed to reset cached character
 const SHOULD_REHYDRATE = true;
 
-const defaultState = { character: "bacon", highscore: 0 };
+const defaultState = { character: "icelofi", highscore: 0 };
 
 async function cacheAsync(value) {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(value));

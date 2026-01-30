@@ -20,9 +20,9 @@ import {
 } from "./GameSettings";
 
 const initialState = {
-  id: Characters.bacon.id,
-  name: Characters.bacon.name,
-  index: Characters.bacon.index,
+  id: Characters.icelofi.id,
+  name: Characters.icelofi.name,
+  index: Characters.icelofi.index,
 };
 
 const normalizeAngle = (angle) => {
