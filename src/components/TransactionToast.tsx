@@ -9,13 +9,16 @@ import { getExplorerUrl } from '../config/contracts';
 
 export interface ToastProps {
   id: string;
-  status: 'pending' | 'confirmed' | 'error';
+  status: 'pending' | 'confirmed' | 'error' | 'verified';
   txHash?: string;
   message?: string;
+  latencyMs?: number;
+  moveNumber?: number;
+  direction?: string;
   onRemove: (id: string) => void;
 }
 
-export function TransactionToast({ id, status, txHash, message, onRemove }: ToastProps) {
+export function TransactionToast({ id, status, txHash, message, latencyMs, moveNumber, direction, onRemove }: ToastProps) {
   const slideAnim = React.useRef(new Animated.Value(300)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -39,6 +42,12 @@ export function TransactionToast({ id, status, txHash, message, onRemove }: Toas
       const timer = setTimeout(() => {
         dismissToast();
       }, 10000);
+      return () => clearTimeout(timer);
+    } else if (status === 'verified') {
+      // Verified moves dismiss faster
+      const timer = setTimeout(() => {
+        dismissToast();
+      }, 4000);
       return () => clearTimeout(timer);
     } else if (status === 'error') {
       const timer = setTimeout(() => {
@@ -86,6 +95,8 @@ export function TransactionToast({ id, status, txHash, message, onRemove }: Toas
       return '⏳';
     } else if (status === 'confirmed') {
       return '✅';
+    } else if (status === 'verified') {
+      return '⚡';
     } else {
       return '❌';
     }
@@ -96,6 +107,8 @@ export function TransactionToast({ id, status, txHash, message, onRemove }: Toas
       return '#60A5FA'; // Blue
     } else if (status === 'confirmed') {
       return '#34D399'; // Green
+    } else if (status === 'verified') {
+      return '#A78BFA'; // Purple for verified
     } else {
       return '#F87171'; // Red
     }
@@ -106,6 +119,8 @@ export function TransactionToast({ id, status, txHash, message, onRemove }: Toas
       return 'SETTLING TRANSACTION...';
     } else if (status === 'confirmed') {
       return 'TRANSACTION CONFIRMED!';
+    } else if (status === 'verified') {
+      return `MOVE #${moveNumber} ${direction} VERIFIED`;
     } else {
       return 'TRANSACTION ERROR';
     }
@@ -136,7 +151,10 @@ export function TransactionToast({ id, status, txHash, message, onRemove }: Toas
 
           <View style={styles.textContainer}>
             <Text style={styles.title}>{getTitle()}</Text>
-            {status !== 'error' && txHash && (
+            {status === 'verified' && txHash && (
+              <Text style={styles.hash}>TX: {truncateHash(txHash)} | {latencyMs}ms</Text>
+            )}
+            {status !== 'error' && status !== 'verified' && txHash && (
               <Text style={styles.hash}>TXN HASH: {truncateHash(txHash)}</Text>
             )}
             {status === 'error' && message && (

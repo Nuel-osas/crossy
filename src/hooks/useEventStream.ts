@@ -62,7 +62,7 @@ interface UseEventStreamOptions {
   autoConnect?: boolean;
   sessionFilter?: string;
   playerFilter?: string;
-  onMove?: (event: MoveRecordedEvent, latencyMs: number) => void;
+  onMove?: (event: MoveRecordedEvent, latencyMs: number, txDigest: string) => void;
   onGameStart?: (event: GameStartedEvent, latencyMs: number) => void;
   onGameEnd?: (event: GameEndedEvent, latencyMs: number) => void;
   onAnyEvent?: (event: StreamedEvent) => void;
@@ -102,12 +102,13 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
     }
 
     setStatus(prev => ({ ...prev, connecting: true, error: null }));
+    console.log('🔄 Attempting to connect to:', wsUrl);
 
     try {
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
-        console.log('🔌 Connected to event stream server');
+        console.log('✅ Connected to gRPC event stream at', wsUrl);
         setStatus(prev => ({
           ...prev,
           connected: true,
@@ -162,10 +163,11 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
       };
 
       ws.onerror = (error) => {
-        console.error('WebSocket error:', error);
+        console.error('❌ WebSocket error - Is the gRPC server running?', error);
+        console.error('   Start it with: cd sui-mirai-grpc && npm run server');
         setStatus(prev => ({
           ...prev,
-          error: 'Connection error',
+          error: 'Connection error - gRPC server not running?',
         }));
       };
 
@@ -219,11 +221,11 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
     setLatestMove(moveData);
     setEvents(prev => [message, ...prev].slice(0, 100));
 
-    // Call callback
-    onMove?.(moveData, message.latencyMs);
+    // Call callback with txDigest for verification toast
+    onMove?.(moveData, message.latencyMs, message.txDigest);
     onAnyEvent?.(message);
 
-    console.log(`⚡ Move #${moveData.moveNumber}: ${moveData.directionName} [${message.latencyMs}ms]`);
+    console.log(`⚡ Move #${moveData.moveNumber}: ${moveData.directionName} [${message.latencyMs}ms] tx:${message.txDigest}`);
   }, [sessionFilter, playerFilter, onMove, onAnyEvent]);
 
   // Handle game start event

@@ -42,6 +42,8 @@ function Screen(props) {
   } = useDelegator();
   const { toasts, addToast, addErrorToast, updateToast, removeToast } = useTransactionToast();
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
+  // Use ref for synchronous guard against double-calls (state is async/batched)
+  const isCreatingSessionRef = React.useRef(false);
 
   // Function to create game session on blockchain
   const startGameOnChain = React.useCallback(async () => {
@@ -50,10 +52,12 @@ function Screen(props) {
       return false;
     }
 
-    if (isCreatingSession) {
+    // Synchronous guard - prevents double-calls even with rapid taps
+    if (isCreatingSessionRef.current) {
+      console.log('⚠️ Session creation already in progress, ignoring duplicate call');
       return false;
     }
-
+    isCreatingSessionRef.current = true;
     setIsCreatingSession(true);
     const toastId = addToast('pending');
 
@@ -107,6 +111,7 @@ function Screen(props) {
           onSuccess: async (result: any) => {
             console.log('✅ Game session created:', result.digest);
             updateToast(toastId, 'confirmed');
+            isCreatingSessionRef.current = false;
             setIsCreatingSession(false);
 
             // Get the GameSession object ID from the transaction result
@@ -174,6 +179,7 @@ function Screen(props) {
           onError: (error) => {
             console.error('❌ Failed to create game session:', error);
             addErrorToast(error.message || 'Failed to create game session');
+            isCreatingSessionRef.current = false;
             setIsCreatingSession(false);
             removeToast(toastId);
           },
@@ -184,6 +190,7 @@ function Screen(props) {
     } catch (error: any) {
       console.error('Error starting game on-chain:', error);
       addErrorToast(error.message || 'Failed to start game');
+      isCreatingSessionRef.current = false;
       setIsCreatingSession(false);
       removeToast(toastId);
       return false;

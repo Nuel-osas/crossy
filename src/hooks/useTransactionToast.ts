@@ -7,9 +7,12 @@ import { useState, useCallback } from 'react';
 
 export interface Toast {
   id: string;
-  status: 'pending' | 'confirmed' | 'error';
+  status: 'pending' | 'confirmed' | 'error' | 'verified';
   txHash?: string;
   message?: string;
+  latencyMs?: number;
+  moveNumber?: number;
+  direction?: string;
 }
 
 export function useTransactionToast() {
@@ -27,6 +30,13 @@ export function useTransactionToast() {
     return id;
   }, []);
 
+  // Add verified toast from gRPC stream (on-chain proof)
+  const addVerifiedToast = useCallback((txHash: string, latencyMs: number, moveNumber: number, direction: string) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, status: 'verified', txHash, latencyMs, moveNumber, direction }]);
+    return id;
+  }, []);
+
   const updateToast = useCallback((id: string, status: 'confirmed') => {
     setToasts((prev) =>
       prev.map((toast) => (toast.id === id ? { ...toast, status } : toast))
@@ -41,6 +51,7 @@ export function useTransactionToast() {
     toasts,
     addToast,
     addErrorToast,
+    addVerifiedToast,
     updateToast,
     removeToast,
   };

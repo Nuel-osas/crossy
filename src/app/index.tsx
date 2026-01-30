@@ -19,6 +19,7 @@ import HomeScreen from "@/screens/HomeScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import GameContext from "@/context/GameContext";
 import { MoveToastContainer } from "@/components/MoveToast";
+import { VerificationIndicator } from "@/components/VerificationIndicator";
 
 const DEBUG_CAMERA_CONTROLS = false;
 
@@ -88,6 +89,11 @@ class Game extends Component {
     this.setState({ gameState });
     this.engine.gameState = gameState;
     const { playing, gameOver, paused, none } = State.Game;
+
+    // Notify parent of playing state change
+    if (this.props.onPlayingChange) {
+      this.props.onPlayingChange(gameState === playing);
+    }
     switch (gameState) {
       case playing:
         if (lastState === paused) {
@@ -170,10 +176,7 @@ class Game extends Component {
   };
 
   onSwipe = (gestureName) => {
-    // Block moves while previous is settling on-chain (using ref, no re-renders)
-    if (this.props.canMove && !this.props.canMove()) {
-      return;
-    }
+    // OPTIMISTIC: Don't block - allow rapid moves, gRPC stream confirms
     this.engine.moveWithDirection(gestureName, this.props.recordMoveOnChain);
   };
 
@@ -310,27 +313,24 @@ const GestureView = ({ onStartGesture, onSwipe, ...props }) => {
 
 function GameScreen(props) {
   const scheme = useColorScheme();
-  const { character, recordMoveOnChain, moveToasts, removeMoveToast } = React.useContext(GameContext);
+  const { character, recordMoveOnChain, gameSessionId, moveToasts, removeMoveToast } = React.useContext(GameContext);
+  const [isPlaying, setIsPlaying] = React.useState(false);
 
-  // Use ref to track pending state - no re-renders, no screen glitches
-  const isMovePendingRef = React.useRef(false);
+  // OPTIMISTIC MOVES: Don't wait for confirmation, let gRPC stream verify
+  // This enables 3+ moves per second to showcase Sui's speed
+  const recordMoveOptimistic = React.useCallback((direction: number, positionX: number, positionZ: number) => {
+    if (!recordMoveOnChain) return Promise.resolve();
 
-  // Check if move is allowed (not pending)
-  const canMove = React.useCallback(() => {
-    return !isMovePendingRef.current;
-  }, []);
-
-  // Wrap recordMoveOnChain to handle pending state - blocks new moves until current settles
-  const recordMoveWithPending = React.useCallback(async (direction: number, positionX: number, positionZ: number) => {
-    if (!recordMoveOnChain) return;
-
-    isMovePendingRef.current = true;
-    try {
-      await recordMoveOnChain(direction, positionX, positionZ);
-    } finally {
-      isMovePendingRef.current = false;
-    }
+    // Fire and forget - return promise but don't await in game loop
+    return recordMoveOnChain(direction, positionX, positionZ).catch((err) => {
+      console.error('Move failed:', err);
+    });
   }, [recordMoveOnChain]);
+
+  // Track playing state for verification indicator
+  const handleGameStateChange = React.useCallback((playing: boolean) => {
+    setIsPlaying(playing);
+  }, []);
 
   return (
     <>
@@ -338,9 +338,11 @@ function GameScreen(props) {
         {...props}
         character={character}
         isDarkMode={scheme === "dark"}
-        recordMoveOnChain={recordMoveOnChain ? recordMoveWithPending : null}
-        canMove={canMove}
+        recordMoveOnChain={recordMoveOnChain ? recordMoveOptimistic : null}
+        onPlayingChange={handleGameStateChange}
       />
+      {/* On-chain verification indicator - shows proof from gRPC stream */}
+      <VerificationIndicator sessionId={gameSessionId} isPlaying={isPlaying} />
       {/* On-chain move confirmation toasts */}
       <MoveToastContainer toasts={moveToasts} onRemove={removeMoveToast} />
     </>

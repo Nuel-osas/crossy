@@ -31,9 +31,8 @@ const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     bottom: 20,
-    left: 20,
     right: 20,
     zIndex: 1000,
-    alignItems: 'flex-start',
+    alignItems: 'flex-end',
   },
 });
