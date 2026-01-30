@@ -22,6 +22,12 @@ const DIRECTION_NAMES: Record<number, string> = {
   3: 'RIGHT',
 };
 
+// Normalize session IDs for comparison (remove 0x prefix if present)
+const normalizeSessionId = (id: string | null | undefined): string => {
+  if (!id) return '';
+  return id.toLowerCase().replace(/^0x/, '');
+};
+
 export function VerificationIndicator({ sessionId, isPlaying }: VerificationIndicatorProps) {
   const [verifiedMoves, setVerifiedMoves] = React.useState(0);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
@@ -34,8 +40,11 @@ export function VerificationIndicator({ sessionId, isPlaying }: VerificationIndi
     autoConnect: isPlaying && !!sessionId,
     sessionFilter: sessionId || undefined,
     onMove: (move, latencyMs, txDigest) => {
-      // Only count moves for our session
-      if (sessionId && move.sessionId === sessionId) {
+      // Only count moves for our session (normalize IDs to handle 0x prefix differences)
+      const ourSession = normalizeSessionId(sessionId);
+      const eventSession = normalizeSessionId(move.sessionId);
+      console.log('🔍 Comparing sessions:', { ourSession: ourSession.slice(0, 16), eventSession: eventSession.slice(0, 16), match: ourSession === eventSession });
+      if (sessionId && ourSession === eventSession) {
         setVerifiedMoves(prev => prev + 1);
 
         // Show toast with tx hash and latency
@@ -103,20 +112,11 @@ export function VerificationIndicator({ sessionId, isPlaying }: VerificationIndi
           <Text style={styles.statusText}>{connectionText}</Text>
         </View>
 
-        {status.connected && (
-          <>
-            <View style={styles.row}>
-              <Text style={styles.label}>Verified:</Text>
-              <Text style={styles.value}>{verifiedMoves}</Text>
-            </View>
-
-            {averageLatency > 0 && (
-              <View style={styles.row}>
-                <Text style={styles.label}>Avg:</Text>
-                <Text style={[styles.value, styles.latency]}>{averageLatency}ms</Text>
-              </View>
-            )}
-          </>
+        {status.connected && averageLatency > 0 && (
+          <View style={styles.row}>
+            <Text style={styles.label}>Avg:</Text>
+            <Text style={[styles.value, styles.latency]}>{averageLatency}ms</Text>
+          </View>
         )}
       </View>
 

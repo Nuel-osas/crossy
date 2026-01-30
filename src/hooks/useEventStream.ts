@@ -8,6 +8,12 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 // WebSocket server URL - change for production
 const DEFAULT_WS_URL = 'ws://localhost:8080';
 
+// Normalize session IDs for comparison (remove 0x prefix if present)
+const normalizeId = (id: string | undefined): string => {
+  if (!id) return '';
+  return id.toLowerCase().replace(/^0x/, '');
+};
+
 // Event types from the server
 export interface MoveRecordedEvent {
   sessionId: string;
@@ -203,9 +209,9 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
   const handleMoveEvent = useCallback((message: StreamedEvent) => {
     const moveData = message.data as MoveRecordedEvent;
 
-    // Apply filters
-    if (sessionFilter && moveData.sessionId !== sessionFilter) return;
-    if (playerFilter && moveData.player !== playerFilter) return;
+    // Apply filters (normalize IDs to handle 0x prefix differences)
+    if (sessionFilter && normalizeId(moveData.sessionId) !== normalizeId(sessionFilter)) return;
+    if (playerFilter && normalizeId(moveData.player) !== normalizeId(playerFilter)) return;
 
     // Track latency
     if (message.latencyMs) {
@@ -232,7 +238,8 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
   const handleGameStartEvent = useCallback((message: StreamedEvent) => {
     const startData = message.data as GameStartedEvent;
 
-    if (playerFilter && startData.player !== playerFilter) return;
+    // Apply filters (normalize IDs to handle 0x prefix differences)
+    if (playerFilter && normalizeId(startData.player) !== normalizeId(playerFilter)) return;
 
     setEvents(prev => [message, ...prev].slice(0, 100));
     onGameStart?.(startData, message.latencyMs);
@@ -245,8 +252,9 @@ export function useEventStream(options: UseEventStreamOptions = {}) {
   const handleGameEndEvent = useCallback((message: StreamedEvent) => {
     const endData = message.data as GameEndedEvent;
 
-    if (sessionFilter && endData.sessionId !== sessionFilter) return;
-    if (playerFilter && endData.player !== playerFilter) return;
+    // Apply filters (normalize IDs to handle 0x prefix differences)
+    if (sessionFilter && normalizeId(endData.sessionId) !== normalizeId(sessionFilter)) return;
+    if (playerFilter && normalizeId(endData.player) !== normalizeId(playerFilter)) return;
 
     setEvents(prev => [message, ...prev].slice(0, 100));
     onGameEnd?.(endData, message.latencyMs);

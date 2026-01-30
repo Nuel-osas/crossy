@@ -18,6 +18,7 @@ import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from "@
 import { useDelegator } from "@/hooks/useDelegator";
 import { useTransactionToast } from "@/hooks/useTransactionToast";
 import { TransactionToastContainer } from "@/components/TransactionToastContainer";
+import { useMoveQueue } from "@/hooks/useMoveQueue";
 import { Transaction } from "@mysten/sui/transactions";
 import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS } from "@/config/contracts";
 
@@ -44,6 +45,22 @@ function Screen(props) {
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   // Use ref for synchronous guard against double-calls (state is async/batched)
   const isCreatingSessionRef = React.useRef(false);
+
+  // Store current session ID in ref for the queue
+  const currentSessionIdRef = React.useRef<string | null>(null);
+
+  // Move queue - processes moves sequentially to avoid object lock errors
+  const { enqueueMove, clearQueue } = useMoveQueue({
+    recordMove,
+    sessionIdRef: currentSessionIdRef,  // Pass ref directly for latest value
+    onMoveRecorded: (digest, latencyMs, queueLength) => {
+      console.log(`✅ Move recorded | tx: ${digest} | ${latencyMs}ms | pending: ${queueLength}`);
+    },
+    onMoveError: (error, move) => {
+      console.error(`❌ Move ${move.direction} failed:`, error.message);
+    },
+    maxQueueSize: 20, // Allow up to 20 moves queued
+  });
 
   // Function to create game session on blockchain
   const startGameOnChain = React.useCallback(async () => {
@@ -154,23 +171,21 @@ function Screen(props) {
             }
 
             setGameSessionId(sessionObjectId);
+            currentSessionIdRef.current = sessionObjectId;
 
             // Reset move counter and pending state for new game
             resetMoveCounter();
             setIsMovePending(false);
+            clearQueue(); // Clear any leftover moves from previous game
 
             console.log('🎯 Setting up recordMoveOnChain function for session:', sessionObjectId);
-            // Set up the on-chain move recording function with timing
+            // Set up the on-chain move recording function - uses queue for sequential processing
             setRecordMoveOnChain((direction: number, positionX: number, positionZ: number) => {
-              console.log('📤 recordMoveOnChain called:', { direction, positionX, positionZ });
-              const startTime = Date.now();
-              return recordMove(sessionObjectId, direction, positionX, positionZ)
-                .then((result) => {
-                  const latencyMs = Date.now() - startTime;
-                  // Log latency to console only - no toast to avoid re-renders/glitches
-                  console.log(`⚡ Move confirmed in ${latencyMs}ms | tx: ${result.digest}`);
-                })
-                .catch((err) => console.error('Move recording failed:', err));
+              console.log('📤 Queueing move:', { direction, positionX, positionZ });
+              // Enqueue the move - it will be processed sequentially
+              enqueueMove(direction, positionX, positionZ);
+              // Return resolved promise since game doesn't need to wait
+              return Promise.resolve();
             });
 
             // Start the actual game
@@ -195,7 +210,7 @@ function Screen(props) {
       removeToast(toastId);
       return false;
     }
-  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas]);
+  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, addMoveToast, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas, enqueueMove, clearQueue]);
 
   React.useEffect(() => {
     function onKeyUp({ keyCode }) {
