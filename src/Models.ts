@@ -146,6 +146,10 @@ export default {
     },
   },
   characters: {
+    icelofi: {
+      model: require('../assets/models/characters/icelofi/icelofi.obj'),
+      texture: require('../assets/models/characters/icelofi/icelofi.png'),
+    },
     brent: {
       model: require('../assets/models/characters/brent/0.obj'),
       texture: require('../assets/models/characters/brent/0.png'),

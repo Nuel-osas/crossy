@@ -3,6 +3,10 @@ export default {
   //   name: 'Chicken',
   //   id: 'chicken',
   // },
+  icelofi: {
+    name: "Ice Lofi",
+    id: "icelofi"
+  },
   bacon: {
     name: "Bacon",
     id: "bacon"
