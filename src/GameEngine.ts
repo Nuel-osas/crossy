@@ -198,12 +198,32 @@ export default class Engine {
     this.onUpdateScore(position);
   };
 
-  moveWithDirection = (direction) => {
+  moveWithDirection = (direction, recordMoveOnChain?: (direction: number, positionX: number, positionZ: number) => Promise<void>) => {
     if (this.isGameEnded()) {
       return;
     }
 
     const { SWIPE_UP, SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT } = swipeDirections;
+
+    // Map swipe direction to on-chain direction constant (0=up, 1=down, 2=left, 3=right)
+    const directionMap: Record<string, number> = {
+      [SWIPE_UP]: 0,
+      [SWIPE_DOWN]: 1,
+      [SWIPE_LEFT]: 2,
+      [SWIPE_RIGHT]: 3,
+    };
+
+    // Record move on-chain (fire and forget - don't block gameplay)
+    console.log('🔗 GameEngine: recordMoveOnChain check:', recordMoveOnChain ? 'EXISTS' : 'NULL', 'direction in map:', direction in directionMap);
+    if (recordMoveOnChain && direction in directionMap) {
+      const chainDirection = directionMap[direction];
+      const posX = Math.max(0, Math.floor((this._hero.position.x + 5) * 10)); // Normalize to positive
+      const posZ = Math.max(0, Math.floor(this._hero.position.z * 10));
+      console.log('⛓️ Recording move on-chain:', { chainDirection, posX, posZ });
+      recordMoveOnChain(chainDirection, posX, posZ).catch((err) => {
+        console.warn('On-chain move recording failed:', err);
+      });
+    }
 
     this._hero.ridingOn = null;
 

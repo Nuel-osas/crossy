@@ -7,7 +7,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
-import { CONTRACT_CONFIG } from '../config/contracts';
+import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS, MOVE_DIRECTIONS } from '../config/contracts';
 import { useSuiClient } from '@mysten/dapp-kit';
 
 // Use localStorage for web, AsyncStorage would be for React Native
@@ -137,7 +137,7 @@ export function useDelegator() {
 
       // Call end_game with delegator signing
       tx.moveCall({
-        target: `${CONTRACT_CONFIG.PACKAGE_ID}::crossy_contracts::end_game`,
+        target: CONTRACT_FUNCTIONS.END_GAME,
         arguments: [
           tx.object(gameSessionId),
           tx.object(CONTRACT_CONFIG.GAME_STATS_ID),
@@ -163,6 +163,54 @@ export function useDelegator() {
       };
     } catch (error) {
       console.error('Failed to submit score:', error);
+      throw error;
+    }
+  }, [delegatorState.keypair, delegatorState.address, suiClient]);
+
+  // Record a move on-chain using delegator (seamless - showcases Sui speed!)
+  const recordMove = useCallback(async (
+    gameSessionId: string,
+    direction: number,  // 0=up, 1=down, 2=left, 3=right
+    positionX: number,
+    positionZ: number,
+  ): Promise<{ digest: string; success: boolean }> => {
+    if (!delegatorState.keypair || !delegatorState.address) {
+      throw new Error('Delegator not initialized');
+    }
+
+    try {
+      const tx = new Transaction();
+      tx.setSender(delegatorState.address);
+
+      // Call record_move with delegator signing
+      tx.moveCall({
+        target: CONTRACT_FUNCTIONS.RECORD_MOVE,
+        arguments: [
+          tx.object(gameSessionId),
+          tx.pure.u8(direction),
+          tx.pure.u64(Math.floor(positionX)),
+          tx.pure.u64(Math.floor(positionZ)),
+          tx.object(CONTRACT_CONFIG.CLOCK_ID),
+        ],
+      });
+
+      // Execute with delegator keypair (no wallet popup!)
+      const result = await suiClient.signAndExecuteTransaction({
+        signer: delegatorState.keypair,
+        transaction: tx,
+        options: {
+          showEffects: true,
+        },
+      });
+
+      console.log('⚡ Move recorded on-chain:', result.digest);
+
+      return {
+        digest: result.digest,
+        success: result.effects?.status.status === 'success',
+      };
+    } catch (error) {
+      console.error('Failed to record move:', error);
       throw error;
     }
   }, [delegatorState.keypair, delegatorState.address, suiClient]);
@@ -225,7 +273,11 @@ export function useDelegator() {
     // Actions
     checkBalance,
     fundDelegatorForGame,
+    recordMove,        // Record each move on-chain (seamless!)
     submitGameScore,
     autoReclaimGas,
+
+    // Constants
+    MOVE_DIRECTIONS,
   };
 }
