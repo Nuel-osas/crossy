@@ -39,6 +39,7 @@
     "@types/react": "~18.3.12",
     "@types/react-native": "~0.64.12",
     "@types/three": "^0.172.0",
+    "jimp": "^1.6.0",
     "typescript": "~5.3.3"
   }
 }

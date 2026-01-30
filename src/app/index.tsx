@@ -237,7 +237,7 @@ class Game extends Component {
       <View
         style={[
           StyleSheet.absoluteFill,
-          { flex: 1, backgroundColor: "#87C6FF", pointerEvents: "box-none" },
+          { flex: 1, backgroundColor: "#B8D4E8", pointerEvents: "box-none" },
           Platform.select({
             web: { position: "fixed" },
             default: { position: "absolute" },
@@ -265,7 +265,7 @@ class Game extends Component {
             style={[
               StyleSheet.absoluteFill,
               {
-                backgroundColor: "rgba(105, 201, 230, 0.8)",
+                backgroundColor: "rgba(184, 212, 232, 0.8)",
                 justifyContent: "center",
                 alignItems: "center",
               },

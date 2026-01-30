@@ -15,6 +15,7 @@ import AudioManager from "./AudioManager";
 import { MAP_OFFSET, maxRows } from "./GameSettings";
 import Feathers from "./Particles/Feathers";
 import Water from "./Particles/Water";
+import Snow from "./Particles/Snow";
 import Rows from "./Row";
 import { Fill } from "./Row/Grass";
 
@@ -85,6 +86,7 @@ export class CrossyScene extends Scene {
 
   waterParticles: Water | undefined;
   featherParticles: Feathers | undefined;
+  snowParticles: Snow | undefined;
 
   createParticles = () => {
     if (!useParticles) return;
@@ -94,6 +96,21 @@ export class CrossyScene extends Scene {
 
     this.featherParticles = new Feathers();
     this.world.add(this.featherParticles.mesh);
+
+    // Create and start snow particles - add directly to scene so it's independent of world movement
+    this.snowParticles = new Snow();
+    this.add(this.snowParticles.mesh);
+    this.snowParticles.mesh.position.y = 0;
+    this.snowParticles.start();
+  };
+
+  // Update snow to follow camera view (not player position)
+  updateSnowPosition = () => {
+    if (this.snowParticles) {
+      // Follow the worldWithCamera position so snow is always in view
+      this.snowParticles.mesh.position.x = -this.world.position.x;
+      this.snowParticles.mesh.position.z = this.worldWithCamera.position.z - this.world.position.z;
+    }
   };
 
   rumble = () => {

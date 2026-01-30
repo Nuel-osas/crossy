@@ -153,6 +153,9 @@ export default class Engine {
       this.checkIfUserHasFallenOutOfFrame();
     }
     this.forwardScene();
+
+    // Update snow to follow camera (smooth, no jumping)
+    this.scene.updateSnowPosition();
   };
 
   checkIfUserHasFallenOutOfFrame = () => {
