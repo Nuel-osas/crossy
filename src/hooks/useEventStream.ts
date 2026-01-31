@@ -5,8 +5,10 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 
-// WebSocket server URL - change for production
-const DEFAULT_WS_URL = 'ws://localhost:8080';
+// WebSocket server URL - uses Railway in production, localhost in dev
+const DEFAULT_WS_URL = process.env.NODE_ENV === 'production'
+  ? 'wss://grpc-server-production-152d.up.railway.app'
+  : 'ws://localhost:8080';
 
 // Normalize session IDs for comparison (remove 0x prefix if present)
 const normalizeId = (id: string | undefined): string => {
