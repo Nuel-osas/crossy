@@ -1,6 +1,7 @@
 /**
  * Preloader - Yeti Crossing loading screen
  * Shows for 6 seconds with snowfall, video, and fade out with pinch effect
+ * Mobile optimized
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -11,11 +12,10 @@ import {
   Animated,
   Dimensions,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const SNOWFLAKE_COUNT = 50;
 const PRELOADER_DURATION = 6000; // 6 seconds
 
 interface SnowflakeProps {
@@ -24,9 +24,10 @@ interface SnowflakeProps {
   startX: number;
   size: number;
   opacity: number;
+  screenHeight: number;
 }
 
-function Snowflake({ delay, duration, startX, size, opacity }: SnowflakeProps) {
+function Snowflake({ delay, duration, startX, size, opacity, screenHeight }: SnowflakeProps) {
   const translateY = useRef(new Animated.Value(-20)).current;
   const translateX = useRef(new Animated.Value(0)).current;
 
@@ -37,7 +38,7 @@ function Snowflake({ delay, duration, startX, size, opacity }: SnowflakeProps) {
 
       Animated.parallel([
         Animated.timing(translateY, {
-          toValue: SCREEN_HEIGHT + 20,
+          toValue: screenHeight + 20,
           duration: duration,
           delay: delay,
           useNativeDriver: true,
@@ -88,20 +89,27 @@ interface PreloaderProps {
 }
 
 export default function Preloader({ onComplete }: PreloaderProps) {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const isMobile = screenWidth < 768;
+  const isSmallMobile = screenWidth < 400;
+
   const [isVisible, setIsVisible] = useState(true);
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textScale = useRef(new Animated.Value(0.8)).current;
 
+  // Reduce snowflakes on mobile for performance
+  const snowflakeCount = isMobile ? 25 : 50;
+
   // Generate snowflakes
   const snowflakes = useRef(
-    Array.from({ length: SNOWFLAKE_COUNT }, (_, i) => ({
+    Array.from({ length: snowflakeCount }, (_, i) => ({
       id: i,
       delay: Math.random() * 3000,
       duration: 3000 + Math.random() * 4000,
-      startX: Math.random() * SCREEN_WIDTH,
-      size: 3 + Math.random() * 6,
+      startX: Math.random() * screenWidth,
+      size: isMobile ? 2 + Math.random() * 4 : 3 + Math.random() * 6,
       opacity: 0.4 + Math.random() * 0.6,
     }))
   ).current;
@@ -150,6 +158,12 @@ export default function Preloader({ onComplete }: PreloaderProps) {
 
   if (!isVisible) return null;
 
+  // Responsive font sizes
+  const quoteFontSize = isSmallMobile ? 24 : isMobile ? 32 : 42;
+  const quoteSubFontSize = isSmallMobile ? 16 : isMobile ? 20 : 28;
+  const titleFontSize = isSmallMobile ? 32 : isMobile ? 42 : 56;
+  const loadingFontSize = isSmallMobile ? 10 : isMobile ? 12 : 14;
+
   return (
     <Animated.View
       style={[
@@ -167,7 +181,7 @@ export default function Preloader({ onComplete }: PreloaderProps) {
       <Video
         source={require('../../assets/videos/preloader.mp4')}
         style={styles.video}
-        resizeMode={ResizeMode.STRETCH}
+        resizeMode={ResizeMode.COVER}
         shouldPlay
         isLooping
         isMuted
@@ -179,13 +193,17 @@ export default function Preloader({ onComplete }: PreloaderProps) {
 
       {/* Snowflakes */}
       {snowflakes.map((flake) => (
-        <Snowflake key={flake.id} {...flake} />
+        <Snowflake key={flake.id} {...flake} screenHeight={screenHeight} />
       ))}
 
       {/* Quote text */}
-      <View style={styles.quoteContainer}>
-        <Text style={styles.quoteText}>time is an illusion</Text>
-        <Text style={styles.quoteSubtext}>(i'm running late)</Text>
+      <View style={[styles.quoteContainer, { top: isMobile ? '10%' : '15%' }]}>
+        <Text style={[styles.quoteText, { fontSize: quoteFontSize }]}>
+          time is an illusion
+        </Text>
+        <Text style={[styles.quoteSubtext, { fontSize: quoteSubFontSize }]}>
+          "i am running late"
+        </Text>
       </View>
 
       {/* Title */}
@@ -198,11 +216,17 @@ export default function Preloader({ onComplete }: PreloaderProps) {
           },
         ]}
       >
-        <View style={styles.titleBackground}>
-          <Text style={styles.titleText}>YETI</Text>
-          <Text style={styles.titleText}>CROSSING</Text>
+        <View style={[
+          styles.titleBackground,
+          {
+            paddingHorizontal: isMobile ? 20 : 32,
+            paddingVertical: isMobile ? 12 : 20,
+          }
+        ]}>
+          <Text style={[styles.titleText, { fontSize: titleFontSize }]}>YETI</Text>
+          <Text style={[styles.titleText, { fontSize: titleFontSize }]}>CROSSING</Text>
         </View>
-        <Text style={styles.loadingText}>Loading...</Text>
+        <Text style={[styles.loadingText, { fontSize: loadingFontSize }]}>Loading...</Text>
       </Animated.View>
     </Animated.View>
   );
@@ -222,7 +246,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...Platform.select({
       web: {
-        position: 'fixed',
+        position: 'fixed' as any,
       },
     }),
   },
@@ -242,17 +266,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    width: '100%',
+    height: '100%',
     opacity: 0.6,
-    ...Platform.select({
-      web: {
-        width: '100vw',
-        height: '100vh',
-      },
-      default: {
-        width: '100%',
-        height: '100%',
-      },
-    }),
   },
   overlay: {
     position: 'absolute',
@@ -271,12 +287,11 @@ const styles = StyleSheet.create({
   },
   quoteContainer: {
     position: 'absolute',
-    top: '15%',
     alignItems: 'center',
+    paddingHorizontal: 16,
   },
   quoteText: {
     fontFamily: 'retro',
-    fontSize: 42,
     fontWeight: '900',
     fontStyle: 'italic',
     color: '#FFFFFF',
@@ -287,7 +302,6 @@ const styles = StyleSheet.create({
   },
   quoteSubtext: {
     fontFamily: 'retro',
-    fontSize: 28,
     fontWeight: '900',
     fontStyle: 'italic',
     color: '#FFFFFF',
@@ -303,8 +317,6 @@ const styles = StyleSheet.create({
   },
   titleBackground: {
     backgroundColor: 'rgba(0, 0, 0, 0.85)',
-    paddingHorizontal: 32,
-    paddingVertical: 20,
     borderRadius: 12,
     alignItems: 'center',
     borderWidth: 2,
@@ -312,7 +324,6 @@ const styles = StyleSheet.create({
   },
   titleText: {
     fontFamily: 'retro',
-    fontSize: 56,
     fontWeight: '900',
     color: '#FFFFFF',
     textAlign: 'center',
@@ -323,7 +334,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: 14,
     color: 'rgba(255, 255, 255, 0.7)',
     marginTop: 24,
     letterSpacing: 2,
