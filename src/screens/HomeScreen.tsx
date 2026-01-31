@@ -320,11 +320,12 @@ function Screen(props) {
         {/* Coins Display - Top Right */}
         <Text style={styles.coins}>{props.coins}</Text>
 
-        <Animated.Image
-          source={require("../../assets/images/title.png")}
-          style={[styles.title, animatedTitleStyle]}
-          resizeMode="contain"
-        />
+        <Animated.View style={[styles.titleContainer, animatedTitleStyle]}>
+          <View style={styles.titleBackground}>
+            <Text style={styles.titleText}>YETI</Text>
+            <Text style={styles.titleText}>CROSSING</Text>
+          </View>
+        </Animated.View>
 
         <View
           style={{
@@ -371,14 +372,29 @@ const styles = StyleSheet.create({
     left: 8,
     zIndex: 10,
   },
-  title: {
-    // color: 'white',
-    // fontSize: 48,
-    // backgroundColor: 'transparent',
-    // textAlign: 'center',
+  titleContainer: {
     maxWidth: 600,
     width: "80%",
-    height: 300,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  titleBackground: {
+    backgroundColor: "#1a1a1a",
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  titleText: {
+    fontFamily: "retro",
+    fontSize: 64,
+    fontWeight: "900",
+    color: "#FFFFFF",
+    textAlign: "center",
+    letterSpacing: 4,
+    textShadowColor: "#000000",
+    textShadowOffset: { width: 3, height: 3 },
+    textShadowRadius: 0,
   },
   coins: {
     fontFamily: "retro",

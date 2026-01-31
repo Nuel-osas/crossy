@@ -18,7 +18,7 @@ export const CONTRACT_CONFIG = {
   CLOCK_ID: '0x6', // Sui clock object
 
   // Gas configuration
-  GAME_GAS_AMOUNT: 100_000_000, // 0.1 SUI for delegator
+  GAME_GAS_AMOUNT: 500_000_000, // 0.5 SUI for delegator
 
   // RPC endpoints
   RPC_ENDPOINTS: {

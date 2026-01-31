@@ -20,6 +20,9 @@ import SettingsScreen from "@/screens/SettingsScreen";
 import GameContext from "@/context/GameContext";
 import { MoveToastContainer } from "@/components/MoveToast";
 import { VerificationIndicator } from "@/components/VerificationIndicator";
+import { CountdownTimer } from "@/components/CountdownTimer";
+
+const GAME_DURATION_SECONDS = 120; // 2 minutes
 
 const DEBUG_CAMERA_CONTROLS = false;
 
@@ -31,8 +34,11 @@ class Game extends Component {
     viewKey: 0,
     gameState: State.Game.none,
     showSettings: false,
+    timerRemaining: GAME_DURATION_SECONDS,
     // gameState: State.Game.gameOver
   };
+
+  timerIntervalRef: ReturnType<typeof setInterval> | null = null;
 
   transitionScreensValue = new Animated.Value(1);
 
@@ -57,6 +63,52 @@ class Game extends Component {
     //   })();
     // }
   }
+
+  startTimer = () => {
+    this.clearTimer();
+    this.setState({ timerRemaining: GAME_DURATION_SECONDS });
+    this.timerIntervalRef = setInterval(() => {
+      this.setState((prevState) => {
+        const newTime = prevState.timerRemaining - 1;
+        if (newTime <= 0) {
+          this.clearTimer();
+          // Trigger death as if hit by car
+          this.engine.onCollide({}, "feathers", "car");
+          return { timerRemaining: 0 };
+        }
+        return { timerRemaining: newTime };
+      });
+    }, 1000);
+  };
+
+  clearTimer = () => {
+    if (this.timerIntervalRef) {
+      clearInterval(this.timerIntervalRef);
+      this.timerIntervalRef = null;
+    }
+  };
+
+  pauseTimer = () => {
+    this.clearTimer();
+  };
+
+  resumeTimer = () => {
+    if (this.state.timerRemaining > 0) {
+      this.clearTimer();
+      this.timerIntervalRef = setInterval(() => {
+        this.setState((prevState) => {
+          const newTime = prevState.timerRemaining - 1;
+          if (newTime <= 0) {
+            this.clearTimer();
+            // Trigger death as if hit by car
+            this.engine.onCollide({}, "feathers", "car");
+            return { timerRemaining: 0 };
+          }
+          return { timerRemaining: newTime };
+        });
+      }, 1000);
+    }
+  };
 
   transitionToGamePlayingState = () => {
     Animated.timing(this.transitionScreensValue, {
@@ -98,21 +150,28 @@ class Game extends Component {
       case playing:
         if (lastState === paused) {
           this.engine.unpause();
+          this.resumeTimer();
         } else if (lastState !== none) {
           this.transitionToGamePlayingState();
+          this.startTimer();
         } else {
           // Coming straight from the menu.
           this.engine._hero.stopIdle();
           this.onSwipe(swipeDirections.SWIPE_UP);
+          this.startTimer();
         }
 
         break;
       case gameOver:
+        this.clearTimer();
         break;
       case paused:
         this.engine.pause();
+        this.pauseTimer();
         break;
       case none:
+        this.clearTimer();
+        this.setState({ timerRemaining: GAME_DURATION_SECONDS });
         if (lastState === gameOver) {
           this.transitionToGamePlayingState();
         }
@@ -126,6 +185,7 @@ class Game extends Component {
 
   componentWillUnmount() {
     cancelAnimationFrame(this.engine.raf);
+    this.clearTimer();
   }
 
   async componentDidMount() {
@@ -143,6 +203,7 @@ class Game extends Component {
 
   componentWillUnmount() {
     Dimensions.removeEventListener("change", this.onScreenResize);
+    this.clearTimer();
   }
 
   UNSAFE_componentWillMount() {
@@ -263,6 +324,10 @@ class Game extends Component {
         <Score
           score={this.state.score}
           gameOver={this.state.gameState === State.Game.gameOver}
+        />
+        <CountdownTimer
+          timeRemaining={this.state.timerRemaining}
+          isPlaying={this.state.gameState === State.Game.playing}
         />
         {this.renderGameOver()}
 
