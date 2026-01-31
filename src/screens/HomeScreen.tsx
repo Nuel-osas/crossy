@@ -150,8 +150,7 @@ function Screen(props) {
           onSuccess: async (result: any) => {
             console.log('✅ Game session created:', result.digest);
             updateToast(toastId, 'confirmed');
-            isCreatingSessionRef.current = false;
-            setIsCreatingSession(false);
+            // NOTE: Don't reset isCreatingSessionRef here - wait until game actually starts
 
             // Get the GameSession object ID from the transaction result
             // Since GameSession is now a shared object, we need to find it from created objects
@@ -189,6 +188,8 @@ function Screen(props) {
             if (!sessionObjectId) {
               console.error('❌ Could not find GameSession object');
               addErrorToast('Failed to get game session ID');
+              isCreatingSessionRef.current = false;
+              setIsCreatingSession(false);
               return;
             }
 
@@ -212,6 +213,10 @@ function Screen(props) {
 
             // Start the actual game
             props.onPlay();
+
+            // Reset guard AFTER game starts
+            isCreatingSessionRef.current = false;
+            setIsCreatingSession(false);
           },
           onError: (error) => {
             console.error('❌ Failed to create game session:', error);
@@ -299,13 +304,17 @@ function Screen(props) {
           { justifyContent: "center", alignItems: "center" },
         ]}
         onPressIn={() => {
+          // Prevent multiple triggers if already creating session
+          if (isCreatingSessionRef.current) {
+            return;
+          }
           Animated.timing(animation, {
             toValue: 0,
             duration: 400,
             useNativeDriver: process.env.EXPO_OS !== "web",
             easing: Easing.in(Easing.qubic),
             onComplete: ({ finished }) => {
-              if (finished) {
+              if (finished && !isCreatingSessionRef.current) {
                 startGameOnChain();
               }
             },
