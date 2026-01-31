@@ -1,5 +1,5 @@
 import { useFonts } from "expo-font";
-import React from "react";
+import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Slot } from "expo-router";
 
@@ -8,10 +8,16 @@ import AudioManager from "@/AudioManager";
 import { useResolvedValue } from "@/hooks/useResolvedValue";
 import ModelLoader from "@/ModelLoader";
 import { SuiProviders } from "../providers/SuiProviders";
+import Preloader from "@/components/Preloader";
 
 export default function App() {
+  const [showPreloader, setShowPreloader] = useState(true);
+
   return (
     <AssetLoading>
+      {showPreloader && (
+        <Preloader onComplete={() => setShowPreloader(false)} />
+      )}
       <SuiProviders>
         <GameProvider>
           <Slot />

@@ -137,7 +137,7 @@ export function MoveToastContainer({ toasts, onRemove }: MoveToastContainerProps
 
   return (
     <View style={styles.container} pointerEvents="box-none">
-      {toasts.slice(0, 5).map((toast) => (
+      {toasts.slice(0, 3).map((toast) => (
         <MoveToast key={toast.id} {...toast} onRemove={onRemove} />
       ))}
     </View>
