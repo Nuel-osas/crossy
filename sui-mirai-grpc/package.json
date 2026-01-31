@@ -1,0 +1,39 @@
+{
+  "name": "sui-mirai-grpc",
+  "version": "1.0.0",
+  "description": "Sui gRPC client for Mirai Cloud - Free, no-auth Sui blockchain access",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node",
+    "server": "ts-node src/server.ts",
+    "server:prod": "node dist/server.js",
+    "example:stream": "ts-node examples/stream-checkpoints.ts",
+    "example:checkpoint": "ts-node examples/get-checkpoint.ts",
+    "example:transaction": "ts-node examples/get-transaction.ts",
+    "example:wallet": "ts-node examples/list-owned-objects.ts",
+    "monitor:contract": "ts-node examples/monitor-crossy-contract.ts",
+    "subscribe:events": "ts-node examples/subscribe-contract-events.ts"
+  },
+  "keywords": [
+    "sui",
+    "grpc",
+    "blockchain",
+    "mirai-cloud",
+    "web3"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@grpc/grpc-js": "^1.9.0",
+    "@grpc/proto-loader": "^0.7.10",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.18.1",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.0.0"
+  }
+}
