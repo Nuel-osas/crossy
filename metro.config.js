@@ -5,4 +5,7 @@ const config = getDefaultConfig(__dirname);
 // Remove all console logs in production...
 config.resolver.assetExts.push("obj", "ttf", "wav", "mp3");
 
+// @mysten packages are ESM-only and expose their subpaths through "exports".
+config.resolver.unstable_enablePackageExports = true;
+
 module.exports = config;

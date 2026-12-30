@@ -20,11 +20,7 @@ export const CONTRACT_CONFIG = {
   // Gas configuration
   GAME_GAS_AMOUNT: 200_000_000, // 0.2 SUI for delegator
 
-  // RPC endpoints
-  RPC_ENDPOINTS: {
-    testnet: 'https://fullnode.testnet.sui.io:443',
-    mainnet: 'https://fullnode.mainnet.sui.io:443',
-  },
+  GRPC_URL: 'https://fullnode.testnet.sui.io:443',
 
   // Explorer URLs
   EXPLORER_URLS: {
