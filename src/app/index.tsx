@@ -19,7 +19,6 @@ import HomeScreen from "@/screens/HomeScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import GameContext from "@/context/GameContext";
 import { MoveToastContainer } from "@/components/MoveToast";
-import { VerificationIndicator } from "@/components/VerificationIndicator";
 import { CountdownTimer } from "@/components/CountdownTimer";
 
 const GAME_DURATION_SECONDS = 120; // 2 minutes
@@ -406,8 +405,6 @@ function GameScreen(props) {
         recordMoveOnChain={recordMoveOnChain ? recordMoveOptimistic : null}
         onPlayingChange={handleGameStateChange}
       />
-      {/* On-chain verification indicator - shows proof from gRPC stream */}
-      <VerificationIndicator sessionId={gameSessionId} isPlaying={isPlaying} />
       {/* On-chain move confirmation toasts */}
       <MoveToastContainer toasts={moveToasts} onRemove={removeMoveToast} />
     </>
