@@ -8,7 +8,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { CONTRACT_CONFIG, CONTRACT_FUNCTIONS, MOVE_DIRECTIONS } from '../config/contracts';
-import { useSuiClient } from '@mysten/dapp-kit';
+import { useCurrentClient } from '@mysten/dapp-kit-react';
 
 // Use localStorage for web, AsyncStorage would be for React Native
 const storage = typeof window !== 'undefined' ? window.localStorage : null;
@@ -30,7 +30,22 @@ export function useDelegator() {
     isInitialized: false,
   });
 
-  const suiClient = useSuiClient();
+  const suiClient = useCurrentClient();
+
+  // Waits until the fullnode has caught up, otherwise the next transaction can be
+  // built with a gas coin version that this one already spent.
+  const executeAndWait = useCallback(async (
+    input: { signer: Ed25519Keypair; transaction: Transaction },
+  ): Promise<{ digest: string }> => {
+    const result = await suiClient.signAndExecuteTransaction(input);
+    if (result.FailedTransaction) {
+      throw new Error(
+        result.FailedTransaction.status.error?.message ?? 'Transaction failed on-chain'
+      );
+    }
+    await suiClient.waitForTransaction({ result, pollSchedule: [0, 50, 100, 200, 400, 800] });
+    return { digest: result.Transaction.digest };
+  }, [suiClient]);
 
   // Initialize or load delegator keypair
   useEffect(() => {
@@ -85,12 +100,12 @@ export function useDelegator() {
     }
 
     try {
-      const balance = await suiClient.getBalance({
+      const { balance } = await suiClient.getBalance({
         owner: delegatorState.address,
         coinType: '0x2::sui::SUI',
       });
 
-      const totalBalance = BigInt(balance.totalBalance);
+      const totalBalance = BigInt(balance.balance);
       setDelegatorState(prev => ({ ...prev, balance: totalBalance }));
       return totalBalance;
     } catch (error) {
@@ -147,25 +162,22 @@ export function useDelegator() {
       });
 
       // Execute with delegator keypair (no wallet popup!)
-      const result = await suiClient.signAndExecuteTransaction({
+      const result = await executeAndWait({
         signer: delegatorState.keypair,
         transaction: tx,
-        options: {
-          showEffects: true,
-        },
       });
 
       console.log('🎯 Score submitted seamlessly:', result.digest);
 
       return {
         digest: result.digest,
-        success: result.effects?.status.status === 'success',
+        success: true,
       };
     } catch (error) {
       console.error('Failed to submit score:', error);
       throw error;
     }
-  }, [delegatorState.keypair, delegatorState.address, suiClient]);
+  }, [delegatorState.keypair, delegatorState.address, executeAndWait]);
 
   // Record a move on-chain using delegator (seamless - showcases Sui speed!)
   const recordMove = useCallback(async (
@@ -195,25 +207,22 @@ export function useDelegator() {
       });
 
       // Execute with delegator keypair (no wallet popup!)
-      const result = await suiClient.signAndExecuteTransaction({
+      const result = await executeAndWait({
         signer: delegatorState.keypair,
         transaction: tx,
-        options: {
-          showEffects: true,
-        },
       });
 
       console.log('⚡ Move recorded on-chain:', result.digest);
 
       return {
         digest: result.digest,
-        success: result.effects?.status.status === 'success',
+        success: true,
       };
     } catch (error) {
       console.error('Failed to record move:', error);
       throw error;
     }
-  }, [delegatorState.keypair, delegatorState.address, suiClient]);
+  }, [delegatorState.keypair, delegatorState.address, executeAndWait]);
 
   // Auto-reclaim remaining gas after game (seamless)
   const autoReclaimGas = useCallback(async (
@@ -224,12 +233,12 @@ export function useDelegator() {
     }
 
     try {
-      const balance = await suiClient.getBalance({
+      const { balance } = await suiClient.getBalance({
         owner: delegatorState.address,
         coinType: '0x2::sui::SUI',
       });
 
-      const totalBalance = BigInt(balance.totalBalance);
+      const totalBalance = BigInt(balance.balance);
 
       if (totalBalance === BigInt(0)) {
         console.log('Delegator wallet is empty');
@@ -243,13 +252,9 @@ export function useDelegator() {
       tx.transferObjects([tx.gas], tx.pure.address(mainWalletAddress));
 
       // Execute with delegator keypair - NO USER SIGNATURE NEEDED!
-      const result = await suiClient.signAndExecuteTransaction({
+      const result = await executeAndWait({
         signer: delegatorState.keypair,
         transaction: tx,
-        options: {
-          showEffects: true,
-          showBalanceChanges: true,
-        },
       });
 
       console.log(`✅ Auto-recovered ${Number(totalBalance) / 1_000_000_000} SUI`);
@@ -262,7 +267,7 @@ export function useDelegator() {
       console.error('Failed to auto-reclaim gas:', error);
       return { digest: '', recovered: BigInt(0) };
     }
-  }, [delegatorState.keypair, delegatorState.address, suiClient]);
+  }, [delegatorState.keypair, delegatorState.address, suiClient, executeAndWait]);
 
   return {
     // State

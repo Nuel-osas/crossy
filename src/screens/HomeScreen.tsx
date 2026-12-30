@@ -14,7 +14,7 @@ import Hand from "@/components/HandCTA";
 import Footer from "@/components/Home/Footer";
 import GameContext from "@/context/GameContext";
 import { WalletButton } from "@/components/WalletButton";
-import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from "@mysten/dapp-kit";
+import { useCurrentAccount, useCurrentClient, useDAppKit } from "@mysten/dapp-kit-react";
 import { useDelegator } from "@/hooks/useDelegator";
 import { useTransactionToast } from "@/hooks/useTransactionToast";
 import { TransactionToastContainer } from "@/components/TransactionToastContainer";
@@ -31,8 +31,8 @@ function Screen(props) {
 
   // Blockchain integration
   const account = useCurrentAccount();
-  const { mutate: signAndExecute } = useSignAndExecuteTransaction();
-  const suiClient = useSuiClient();
+  const dAppKit = useDAppKit();
+  const suiClient = useCurrentClient();
   const {
     delegatorAddress,
     isInitialized: isDelegatorReady,
@@ -138,96 +138,48 @@ function Screen(props) {
       });
 
       // Sign and execute with user's wallet
-      signAndExecute(
-        {
-          transaction,
-          options: {
-            showEffects: true,
-            showObjectChanges: true,
-          },
-        } as any,
-        {
-          onSuccess: async (result: any) => {
-            console.log('✅ Game session created:', result.digest);
-            updateToast(toastId, 'confirmed');
-            // NOTE: Don't reset isCreatingSessionRef here - wait until game actually starts
+      const result = await dAppKit.signAndExecuteTransaction({ transaction });
+      if (result.FailedTransaction) {
+        throw new Error(
+          result.FailedTransaction.status.error?.message ?? 'Transaction failed on-chain'
+        );
+      }
+      console.log('✅ Game session created:', result.Transaction.digest);
+      updateToast(toastId, 'confirmed');
 
-            // Get the GameSession object ID from the transaction result
-            // Since GameSession is now a shared object, we need to find it from created objects
-            let sessionObjectId: string | null = null;
+      // The session is a new shared object, so find it among the created objects.
+      const confirmed = await suiClient.waitForTransaction({
+        digest: result.Transaction.digest,
+        include: { effects: true, objectTypes: true },
+      });
+      const sessionObjectId = confirmed.Transaction?.effects.changedObjects.find(
+        ({ objectId, idOperation }) =>
+          idOperation === 'Created' &&
+          confirmed.Transaction.objectTypes[objectId]?.endsWith('::crossy_contracts::GameSession')
+      )?.objectId;
+      if (!sessionObjectId) {
+        throw new Error('Failed to get game session ID');
+      }
 
-            try {
-              // Wait for transaction to be indexed before fetching details
-              // This prevents "transaction not found" errors due to RPC indexing delay
-              console.log('⏳ Waiting for transaction to be indexed...');
-              const txDetails = await suiClient.waitForTransaction({
-                digest: result.digest,
-                options: {
-                  showEffects: true,
-                  showObjectChanges: true,
-                },
-              });
+      setGameSessionId(sessionObjectId);
+      currentSessionIdRef.current = sessionObjectId;
 
-              console.log('📦 Transaction object changes:', txDetails.objectChanges);
+      // Reset move counter and pending state for new game
+      resetMoveCounter();
+      setIsMovePending(false);
+      clearQueue(); // Clear any leftover moves from previous game
 
-              // Find the created GameSession object
-              const gameSessionChange = txDetails.objectChanges?.find(
-                (change: any) =>
-                  change.type === 'created' &&
-                  change.objectType?.includes('GameSession')
-              );
+      // Moves are queued and sent one at a time; the game does not wait for them.
+      setRecordMoveOnChain((direction: number, positionX: number, positionZ: number) => {
+        enqueueMove(direction, positionX, positionZ);
+        return Promise.resolve();
+      });
 
-              if (gameSessionChange && 'objectId' in gameSessionChange) {
-                sessionObjectId = gameSessionChange.objectId;
-                console.log('🎮 GameSession object ID from tx:', sessionObjectId);
-              }
-            } catch (err) {
-              console.error('Failed to get GameSession from transaction:', err);
-            }
+      props.onPlay();
 
-            if (!sessionObjectId) {
-              console.error('❌ Could not find GameSession object');
-              addErrorToast('Failed to get game session ID');
-              isCreatingSessionRef.current = false;
-              setIsCreatingSession(false);
-              return;
-            }
-
-            setGameSessionId(sessionObjectId);
-            currentSessionIdRef.current = sessionObjectId;
-
-            // Reset move counter and pending state for new game
-            resetMoveCounter();
-            setIsMovePending(false);
-            clearQueue(); // Clear any leftover moves from previous game
-
-            console.log('🎯 Setting up recordMoveOnChain function for session:', sessionObjectId);
-            // Set up the on-chain move recording function - uses queue for sequential processing
-            setRecordMoveOnChain((direction: number, positionX: number, positionZ: number) => {
-              console.log('📤 Queueing move:', { direction, positionX, positionZ });
-              // Enqueue the move - it will be processed sequentially
-              enqueueMove(direction, positionX, positionZ);
-              // Return resolved promise since game doesn't need to wait
-              return Promise.resolve();
-            });
-
-            // Start the actual game
-            props.onPlay();
-
-            // Reset guard AFTER game starts
-            isCreatingSessionRef.current = false;
-            setIsCreatingSession(false);
-          },
-          onError: (error) => {
-            console.error('❌ Failed to create game session:', error);
-            addErrorToast(error.message || 'Failed to create game session');
-            isCreatingSessionRef.current = false;
-            setIsCreatingSession(false);
-            removeToast(toastId);
-          },
-        }
-      );
-
+      // Reset guard AFTER game starts
+      isCreatingSessionRef.current = false;
+      setIsCreatingSession(false);
       return true;
     } catch (error: any) {
       console.error('Error starting game on-chain:', error);
@@ -237,7 +189,7 @@ function Screen(props) {
       removeToast(toastId);
       return false;
     }
-  }, [account, isDelegatorReady, delegatorAddress, signAndExecute, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas, enqueueMove, clearQueue]);
+  }, [account, isDelegatorReady, delegatorAddress, dAppKit, suiClient, addToast, updateToast, addErrorToast, removeToast, props, isCreatingSession, recordMove, setGameSessionId, setRecordMoveOnChain, resetMoveCounter, setIsMovePending, checkBalance, autoReclaimGas, enqueueMove, clearQueue]);
 
   React.useEffect(() => {
     function onKeyUp({ keyCode }) {
