@@ -13,7 +13,9 @@ import { useCurrentClient } from '@mysten/dapp-kit-react';
 // Use localStorage for web, AsyncStorage would be for React Native
 const storage = typeof window !== 'undefined' ? window.localStorage : null;
 
-const DELEGATOR_KEY_STORAGE = 'crossy_delegator_key';
+// v2: the first format cut the encoded key short, so a reload restored a different,
+// guessable key and lost the gas sent to the real one.
+const DELEGATOR_KEY_STORAGE = 'crossy_delegator_key_v2';
 
 export interface DelegatorState {
   keypair: Ed25519Keypair | null;
@@ -60,18 +62,11 @@ export function useDelegator() {
         let keypair: Ed25519Keypair;
 
         if (storedKey) {
-          // Restore existing keypair
-          const privateKeyBytes = Uint8Array.from(JSON.parse(storedKey));
-          const actualPrivateKey = privateKeyBytes.slice(0, 32);
-          keypair = Ed25519Keypair.fromSecretKey(actualPrivateKey);
+          keypair = Ed25519Keypair.fromSecretKey(storedKey);
           console.log('✅ Restored existing delegator keypair');
         } else {
-          // Generate new keypair
           keypair = new Ed25519Keypair();
-          // Store only the first 32 bytes (actual private key)
-          const secretKey = keypair.getSecretKey();
-          const privateKeyArray = Array.from(secretKey.slice(0, 32));
-          storage.setItem(DELEGATOR_KEY_STORAGE, JSON.stringify(privateKeyArray));
+          storage.setItem(DELEGATOR_KEY_STORAGE, keypair.getSecretKey());
           console.log('🔑 Generated new delegator keypair');
         }
 
